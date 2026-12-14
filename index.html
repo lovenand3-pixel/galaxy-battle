@@ -320,16 +320,43 @@ h1{
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:8px;
+ gap:6px;
  padding-bottom:10px;
  border-bottom:1px solid rgba(22,224,255,.22);
 }
+.lb-title-wrap{
+ display:flex;
+ align-items:center;
+ gap:6px;
+ min-width:0;
+}
 .lb-title{
- font-size:16px;
+ font-size:15px;
  font-weight:bold;
  color:#52e9ff;
- letter-spacing:0.8px;
+ letter-spacing:0.6px;
  text-shadow:0 0 10px rgba(0,229,255,.45);
+ white-space:nowrap;
+}
+.lb-mode{
+ font-size:9.5px;
+ font-weight:bold;
+ padding:2px 6px;
+ border-radius:999px;
+ background:rgba(0,229,255,.15);
+ border:1px solid rgba(0,229,255,.5);
+ color:#9ef4ff;
+ letter-spacing:0.4px;
+}
+.lb-mode.global{
+ background:rgba(0,255,170,.16);
+ border-color:#00ffa6;
+ color:#7dffce;
+}
+.lb-actions{
+ display:flex;
+ align-items:center;
+ gap:5px;
 }
 .lb-close{
  width:30px;
@@ -342,6 +369,9 @@ h1{
  font-weight:bold;
  cursor:pointer;
  touch-action:manipulation;
+}
+.lb-close:active{
+ transform:scale(0.92);
 }
 
 /* LIVE PLAYER CARD INSIDE LEADERBOARD */
@@ -741,10 +771,16 @@ h1{
  <div id="leaderboardBackdrop" onclick="closeLeaderboard()"></div>
 
  <!-- SIDE LEADERBOARD -->
- <aside id="leaderboard" aria-label="Leaderboard">
+ <aside id="leaderboard" aria-label="World Leaderboard">
   <div class="lb-header">
-   <div class="lb-title">🏆 LEADERBOARD</div>
-   <button id="closeBoardBtn" class="lb-close" type="button" title="Hide Leaderboard">✕</button>
+   <div class="lb-title-wrap">
+    <div class="lb-title">🌍 WORLD BOARD</div>
+    <span id="lbMode" class="lb-mode">SYNC</span>
+   </div>
+   <div class="lb-actions">
+    <button id="refreshBoardBtn" class="lb-close" type="button" title="Refresh World Scores">↻</button>
+    <button id="closeBoardBtn" class="lb-close" type="button" title="Hide Leaderboard">✕</button>
+   </div>
   </div>
 
   <div id="liveCard">
@@ -799,11 +835,13 @@ const touchControls = document.getElementById("touchControls");
 const toggleTouchBtn = document.getElementById("toggleTouchBtn");
 const toggleBoardBtn = document.getElementById("toggleBoardBtn");
 const closeBoardBtn = document.getElementById("closeBoardBtn");
+const refreshBoardBtn = document.getElementById("refreshBoardBtn");
 const clearBoardBtn = document.getElementById("clearBoardBtn");
 const leaderboardEl = document.getElementById("leaderboard");
 const leaderboardBackdrop = document.getElementById("leaderboardBackdrop");
 const lbListEl = document.getElementById("lbList");
 const lbCountEl = document.getElementById("lbCount");
+const lbModeEl = document.getElementById("lbMode");
 const livePlayerNameEl = document.getElementById("livePlayerName");
 const liveStatusEl = document.getElementById("liveStatus");
 const liveLevelEl = document.getElementById("liveLevel");
@@ -817,6 +855,8 @@ const btnAuto = document.getElementById("btnAuto");
 
 const STORAGE_KEY = "galaxy_battle_leaderboard_v1";
 const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
+const API_URL = "/api/leaderboard";
+const CAN_USE_API = location.protocol === "http:" || location.protocol === "https:";
 
 const isTouchDevice = (
  ("ontouchstart" in window) ||
@@ -851,7 +891,11 @@ const touchState = {
  mouseDragging: false
 };
 
-// LEADERBOARD STORAGE HELPERS
+// LEADERBOARD STORAGE & GLOBAL SYNC HELPERS
+let leaderboardEntries = [];
+let isGlobalMode = false;
+let isSyncingBoard = false;
+
 function loadSavedName(){
  try{
   return localStorage.getItem(NAME_STORAGE_KEY) || "";
@@ -887,9 +931,24 @@ function escapeHtml(str){
   .replace(/'/g, "&#39;");
 }
 
-function recordScore(name, runScore, runLevel, runDamage){
+function updateBoardModeBadge(statusText){
+ if(statusText){
+  lbModeEl.textContent = statusText;
+  lbModeEl.classList.remove("global");
+ } else if(isGlobalMode){
+  lbModeEl.textContent = "LIVE";
+  lbModeEl.classList.add("global");
+ } else {
+  lbModeEl.textContent = "LOCAL";
+  lbModeEl.classList.remove("global");
+ }
+ // Only allow clearing local scores when not connected to the shared global server
+ clearBoardBtn.style.display = isGlobalMode ? "none" : "inline-block";
+}
+
+function mergeScoreLocally(name, runScore, runLevel, runDamage){
  const cleanName = (name || "Player").trim().slice(0, 16) || "Player";
- const entries = loadLeaderboard();
+ const entries = [...leaderboardEntries];
  const key = cleanName.toLowerCase();
  const existingIdx = entries.findIndex(item => item.name.toLowerCase() === key);
  let isNewBest = false;
@@ -923,18 +982,84 @@ function recordScore(name, runScore, runLevel, runDamage){
  }
 
  entries.sort((a, b) => (b.score - a.score) || (b.level - a.level) || (b.damage - a.damage));
- const trimmed = entries.slice(0, 25);
- saveLeaderboard(trimmed);
+ leaderboardEntries = entries.slice(0, 50);
+ saveLeaderboard(leaderboardEntries);
  renderLeaderboard();
- return isNewBest;
+ const rankIdx = leaderboardEntries.findIndex(item => item.name.toLowerCase() === key);
+ return { isNewBest, rank: rankIdx >= 0 ? rankIdx + 1 : null };
+}
+
+async function fetchGlobalLeaderboard(){
+ if(!CAN_USE_API || isSyncingBoard) return;
+ isSyncingBoard = true;
+ updateBoardModeBadge("SYNC");
+ try{
+  const res = await fetch(API_URL, { cache: "no-store" });
+  if(res.ok){
+   const data = await res.json();
+   if(data && Array.isArray(data.entries)){
+    isGlobalMode = true;
+    leaderboardEntries = data.entries;
+    saveLeaderboard(leaderboardEntries);
+    renderLeaderboard();
+   }
+  }
+ }catch(_){
+  // Keep cached/local scores if offline
+ } finally {
+  isSyncingBoard = false;
+  updateBoardModeBadge();
+ }
+}
+
+async function submitGlobalScore(name, runScore, runLevel, runDamage, onResult){
+ const localRes = mergeScoreLocally(name, runScore, runLevel, runDamage);
+ if(!CAN_USE_API){
+  if(onResult) onResult(localRes);
+  return;
+ }
+ try{
+  const res = await fetch(API_URL, {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({
+    name: (name || "Player").trim().slice(0, 16) || "Player",
+    score: Math.floor(runScore),
+    level: Math.floor(runLevel),
+    damage: Math.floor(runDamage)
+   })
+  });
+  if(res.ok){
+   const data = await res.json();
+   if(data && Array.isArray(data.entries)){
+    isGlobalMode = true;
+    leaderboardEntries = data.entries;
+    saveLeaderboard(leaderboardEntries);
+    updateBoardModeBadge();
+    renderLeaderboard();
+    if(onResult){
+     onResult({ isNewBest: Boolean(data.isNewBest), rank: data.rank || localRes.rank });
+    }
+    return;
+   }
+  }
+ }catch(_){
+  // Offline fallback already saved locally
+ }
+ if(onResult) onResult(localRes);
 }
 
 function renderLeaderboard(){
- const entries = loadLeaderboard();
- lbCountEl.textContent = entries.length === 1 ? "1 Player" : entries.length + " Players";
+ const entries = leaderboardEntries;
+ if(isGlobalMode){
+  lbCountEl.textContent = entries.length === 1 ? "🌍 1 Pilot Worldwide" : "🌍 " + entries.length + " Pilots Worldwide";
+ } else {
+  lbCountEl.textContent = entries.length === 1 ? "💾 1 Local Player" : "💾 " + entries.length + " Local Players";
+ }
+ updateBoardModeBadge();
 
  if(!entries.length){
-  lbListEl.innerHTML = `<div class="lb-empty">No scores yet!<br>Play a game to see your Level, Damage &amp; Score here.</div>`;
+  lbListEl.innerHTML = `<div class="lb-empty">No scores yet!<br>Play a match to be #1 on the World Leaderboard!</div>`;
   return;
  }
 
@@ -982,6 +1107,7 @@ function syncLeaderboardUI(){
 function openLeaderboard(){
  boardOpen = true;
  syncLeaderboardUI();
+ fetchGlobalLeaderboard();
 }
 function closeLeaderboard(){
  boardOpen = false;
@@ -992,13 +1118,19 @@ toggleBoardBtn.addEventListener("click", e => {
  e.stopPropagation();
  boardOpen = !boardOpen;
  syncLeaderboardUI();
+ if(boardOpen) fetchGlobalLeaderboard();
+});
+refreshBoardBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ fetchGlobalLeaderboard();
 });
 closeBoardBtn.addEventListener("click", e => {
  e.stopPropagation();
  closeLeaderboard();
 });
 clearBoardBtn.addEventListener("click", () => {
- if(confirm("Clear all saved leaderboard scores?")){
+ if(!isGlobalMode && confirm("Clear all saved local leaderboard scores?")){
+  leaderboardEntries = [];
   saveLeaderboard([]);
   renderLeaderboard();
  }
@@ -1409,6 +1541,8 @@ function nextLevel(){
  bossUI.style.display = "none";
  levelMessage = 100;
  updateLiveCard();
+ // Save progress globally when player clears a level
+ submitGlobalScore(currentPlayerName, score, level, damageDealt);
 }
 
 function update(dt){
@@ -1742,36 +1876,39 @@ function endGame(){
  resetTouchInputs();
  syncTouchControlsVisibility();
  bossUI.style.display = "none";
-
- const isNewBest = recordScore(currentPlayerName, score, level, damageDealt);
  updateLiveCard();
+
+ const finalName = currentPlayerName;
+ const finalScore = score;
+ const finalLevel = level;
+ const finalDamage = damageDealt;
 
  overlay.style.display = "flex";
  panel.innerHTML = `
   <h1>GAME OVER</h1>
-  ${isNewBest ? '<div class="new-best">★ NEW BEST RECORD!</div>' : ''}
-  <p>Pilot: <strong>${escapeHtml(currentPlayerName)}</strong></p>
+  <div id="rankBanner"></div>
+  <p>Pilot: <strong>${escapeHtml(finalName)}</strong></p>
   <div class="summary-grid">
    <div class="summary-card">
     <div class="summary-label">Level</div>
-    <div class="summary-val">${level}</div>
+    <div class="summary-val">${finalLevel}</div>
    </div>
    <div class="summary-card">
     <div class="summary-label">Damage</div>
-    <div class="summary-val">${damageDealt}</div>
+    <div class="summary-val">${finalDamage}</div>
    </div>
    <div class="summary-card">
     <div class="summary-label">Score</div>
-    <div class="summary-val">${score}</div>
+    <div class="summary-val">${finalScore}</div>
    </div>
   </div>
   <div class="name-box">
    <label for="playerNameInput">CHANGE PILOT NAME</label>
-   <input id="playerNameInput" class="name-input" type="text" maxlength="16" value="${escapeHtml(currentPlayerName)}" placeholder="Enter your name..." autocomplete="nickname">
+   <input id="playerNameInput" class="name-input" type="text" maxlength="16" value="${escapeHtml(finalName)}" placeholder="Enter your name..." autocomplete="nickname">
   </div>
   <div class="panel-actions">
    <button class="start-btn" type="button" onclick="startGame()">PLAY AGAIN</button>
-   <button class="secondary-btn" type="button" onclick="openLeaderboard()">🏆 Leaderboard</button>
+   <button class="secondary-btn" type="button" onclick="openLeaderboard()">🌍 World Board</button>
   </div>`;
 
  const newInput = document.getElementById("playerNameInput");
@@ -1782,15 +1919,35 @@ function endGame(){
    renderLeaderboard();
   });
  }
+
+ submitGlobalScore(finalName, finalScore, finalLevel, finalDamage, ({ isNewBest, rank }) => {
+  const banner = document.getElementById("rankBanner");
+  if(!banner) return;
+  const parts = [];
+  if(isNewBest) parts.push("★ NEW BEST");
+  if(rank) parts.push((isGlobalMode ? "🌍 WORLD RANK #" : "RANK #") + rank);
+  if(parts.length){
+   banner.innerHTML = `<div class="new-best">${parts.join(" &nbsp;|&nbsp; ")}</div>`;
+  }
+ });
 }
 
-// Initialize UI, Leaderboard & Background
+// Initialize UI, Global World Leaderboard & Background
+leaderboardEntries = loadLeaderboard();
 syncLeaderboardUI();
 updateLiveCard();
 renderLeaderboard();
 resize();
 starfield();
 draw();
+fetchGlobalLeaderboard();
+
+// Auto-refresh world leaderboard every 20 seconds while open
+setInterval(() => {
+ if(boardOpen && document.visibilityState === "visible"){
+  fetchGlobalLeaderboard();
+ }
+}, 20000);
 </script>
 </body>
 </html>
