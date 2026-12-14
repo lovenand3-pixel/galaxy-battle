@@ -27,6 +27,28 @@ html,body{
  -webkit-touch-callout:none;
  overscroll-behavior:none;
 }
+input{
+ user-select:text;
+ -webkit-user-select:text;
+ touch-action:manipulation;
+}
+
+/* MAIN LAYOUT: GAME + SIDE LEADERBOARD */
+#app{
+ display:flex;
+ width:100%;
+ height:100%;
+ height:100dvh;
+ overflow:hidden;
+ position:relative;
+}
+#gameWrap{
+ position:relative;
+ flex:1;
+ min-width:0;
+ height:100%;
+ overflow:hidden;
+}
 canvas{
  display:block;
  width:100%;
@@ -36,7 +58,7 @@ canvas{
 
 /* TOP HUD */
 #ui{
- position:fixed;
+ position:absolute;
  top:max(10px, env(safe-area-inset-top));
  left:max(12px, env(safe-area-inset-left));
  right:max(12px, env(safe-area-inset-right));
@@ -45,15 +67,16 @@ canvas{
  align-items:center;
  flex-wrap:wrap;
  gap:8px;
- font-size:clamp(13px, 2.4vw, 18px);
+ font-size:clamp(13px, 2.2vw, 17px);
  text-shadow:0 0 10px cyan;
  pointer-events:none;
- z-index:10;
+ z-index:32;
 }
 .hud-right{
  display:flex;
  align-items:center;
- gap:8px;
+ flex-wrap:wrap;
+ gap:6px;
  pointer-events:auto;
 }
 #stats{
@@ -63,14 +86,21 @@ canvas{
 .hud-btn{
  margin:0;
  padding:6px 10px;
- border:1px solid rgba(0,229,255,.6);
+ border:1px solid rgba(0,229,255,.45);
  border-radius:8px;
- background:rgba(5,20,50,.75);
- color:#9ef4ff;
- font-size:clamp(11px, 2vw, 13px);
+ background:rgba(5,20,50,.8);
+ color:#8ccfe0;
+ font-size:clamp(11px, 1.8vw, 13px);
  font-weight:bold;
  cursor:pointer;
  touch-action:manipulation;
+ transition:background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.hud-btn.active{
+ border-color:#00e5ff;
+ background:rgba(0,200,255,.22);
+ color:#e0fcff;
+ box-shadow:0 0 10px rgba(0,229,255,.35);
 }
 .hud-btn:active{
  transform:scale(0.95);
@@ -78,18 +108,18 @@ canvas{
 
 /* BOSS HEALTH BAR */
 #bossUI{
- position:fixed;
+ position:absolute;
  top:calc(max(10px, env(safe-area-inset-top)) + 44px);
  left:50%;
  transform:translateX(-50%);
- width:min(76vw, 460px);
+ width:min(76%, 460px);
  display:none;
  text-align:center;
  pointer-events:none;
  z-index:10;
 }
 #bossName{
- font-size:clamp(12px, 2.4vw, 16px);
+ font-size:clamp(12px, 2.2vw, 16px);
  font-weight:bold;
  letter-spacing:1px;
  margin-bottom:4px;
@@ -112,36 +142,66 @@ canvas{
 
 /* START / GAME OVER OVERLAY */
 #overlay{
- position:fixed;
+ position:absolute;
  inset:0;
  display:flex;
  align-items:center;
  justify-content:center;
- padding:16px;
+ padding:64px 16px 16px 16px;
  background:rgba(1,3,15,.82);
  text-align:center;
  z-index:30;
 }
 .panel{
- width:min(92vw, 440px);
+ width:min(92%, 440px);
  max-height:90dvh;
  overflow-y:auto;
- padding:clamp(20px, 4vw, 32px);
+ padding:clamp(18px, 3.5vw, 30px);
  border:1px solid #16e0ff;
- background:rgba(5,15,40,.92);
+ background:rgba(5,15,40,.94);
  border-radius:20px;
  box-shadow:0 0 30px #00bfff44;
+ touch-action:pan-y;
 }
 h1{
  color:#52e9ff;
- font-size:clamp(26px, 6vw, 40px);
- margin-bottom:12px;
+ font-size:clamp(24px, 5.2vw, 38px);
+ margin-bottom:10px;
 }
 .panel p{
- line-height:1.65;
+ line-height:1.6;
  color:#d0eaff;
- font-size:clamp(13px, 2.6vw, 16px);
+ font-size:clamp(13px, 2.4vw, 15px);
  margin-bottom:4px;
+}
+.name-box{
+ margin-top:12px;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ gap:6px;
+}
+.name-box label{
+ font-size:13px;
+ color:#7ceeff;
+ font-weight:bold;
+ letter-spacing:0.5px;
+}
+.name-input{
+ width:min(100%, 260px);
+ padding:10px 14px;
+ border-radius:10px;
+ border:1px solid #16e0ff;
+ background:rgba(2,10,30,.9);
+ color:#ffffff;
+ font-size:15px;
+ text-align:center;
+ outline:none;
+ box-shadow:0 0 12px rgba(0,207,255,.2) inset;
+}
+.name-input:focus{
+ border-color:#7ef6ff;
+ box-shadow:0 0 16px rgba(0,224,255,.45);
 }
 .controls-box{
  margin-top:12px;
@@ -152,23 +212,63 @@ h1{
  text-align:left;
 }
 .controls-box p{
- font-size:clamp(12px, 2.3vw, 14px);
- line-height:1.55;
+ font-size:clamp(12px, 2.2vw, 13.5px);
+ line-height:1.5;
 }
 .controls-title{
  color:#52e9ff;
  font-weight:bold;
  margin-bottom:2px;
 }
+.summary-grid{
+ display:grid;
+ grid-template-columns:repeat(3, 1fr);
+ gap:8px;
+ margin:12px 0;
+}
+.summary-card{
+ padding:10px 6px;
+ border-radius:10px;
+ background:rgba(0,190,255,.1);
+ border:1px solid rgba(22,224,255,.3);
+}
+.summary-label{
+ font-size:11px;
+ color:#8bdfff;
+ text-transform:uppercase;
+}
+.summary-val{
+ font-size:20px;
+ font-weight:bold;
+ color:#ffffff;
+ margin-top:3px;
+}
+.new-best{
+ display:inline-block;
+ margin-bottom:8px;
+ padding:4px 12px;
+ border-radius:999px;
+ background:rgba(255,204,0,.18);
+ border:1px solid #ffcc00;
+ color:#ffe066;
+ font-size:12px;
+ font-weight:bold;
+}
+.panel-actions{
+ display:flex;
+ flex-wrap:wrap;
+ justify-content:center;
+ gap:10px;
+ margin-top:16px;
+}
 .start-btn{
- margin-top:18px;
- padding:14px 32px;
- width:min(100%, 240px);
+ padding:13px 28px;
+ min-width:170px;
  border:none;
  border-radius:12px;
  background:#00cfff;
  color:#031020;
- font-size:clamp(16px, 3vw, 18px);
+ font-size:clamp(15px, 2.8vw, 17px);
  font-weight:bold;
  cursor:pointer;
  box-shadow:0 0 18px rgba(0,207,255,.5);
@@ -177,10 +277,255 @@ h1{
 .start-btn:active{
  transform:scale(0.96);
 }
+.secondary-btn{
+ padding:13px 18px;
+ border:1px solid rgba(0,224,255,.65);
+ border-radius:12px;
+ background:rgba(5,25,60,.85);
+ color:#9ef4ff;
+ font-size:14px;
+ font-weight:bold;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+.secondary-btn:active{
+ transform:scale(0.96);
+}
+
+/* SIDE LEADERBOARD PANEL */
+#leaderboardBackdrop{
+ display:none;
+ position:fixed;
+ inset:0;
+ background:rgba(0,4,18,.6);
+ z-index:35;
+}
+#leaderboard{
+ width:296px;
+ flex-shrink:0;
+ height:100%;
+ background:linear-gradient(180deg, rgba(4,14,36,.97), rgba(2,8,22,.98));
+ border-left:1px solid rgba(22,224,255,.35);
+ box-shadow:-8px 0 28px rgba(0,180,255,.12);
+ display:flex;
+ flex-direction:column;
+ padding:max(14px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+ z-index:40;
+ overflow:hidden;
+}
+#leaderboard.collapsed{
+ display:none;
+}
+.lb-header{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ padding-bottom:10px;
+ border-bottom:1px solid rgba(22,224,255,.22);
+}
+.lb-title{
+ font-size:16px;
+ font-weight:bold;
+ color:#52e9ff;
+ letter-spacing:0.8px;
+ text-shadow:0 0 10px rgba(0,229,255,.45);
+}
+.lb-close{
+ width:30px;
+ height:30px;
+ border-radius:8px;
+ border:1px solid rgba(0,229,255,.45);
+ background:rgba(8,28,64,.8);
+ color:#9ef4ff;
+ font-size:14px;
+ font-weight:bold;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+
+/* LIVE PLAYER CARD INSIDE LEADERBOARD */
+#liveCard{
+ margin-top:12px;
+ padding:10px;
+ border-radius:12px;
+ background:rgba(0,210,255,.1);
+ border:1px solid rgba(0,229,255,.45);
+ box-shadow:0 0 14px rgba(0,210,255,.14);
+}
+.live-top{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:6px;
+ margin-bottom:8px;
+}
+.live-badge{
+ font-size:10px;
+ font-weight:bold;
+ padding:2px 7px;
+ border-radius:999px;
+ background:rgba(0,255,170,.18);
+ border:1px solid #00ffa6;
+ color:#7dffce;
+ letter-spacing:0.6px;
+}
+.live-name{
+ font-size:13px;
+ font-weight:bold;
+ color:#ffffff;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+ max-width:165px;
+}
+.live-stats{
+ display:grid;
+ grid-template-columns:repeat(3, 1fr);
+ gap:6px;
+ text-align:center;
+}
+.live-stat{
+ padding:6px 4px;
+ border-radius:8px;
+ background:rgba(2,10,28,.75);
+ border:1px solid rgba(22,224,255,.2);
+}
+.live-stat span{
+ display:block;
+ font-size:10px;
+ color:#8ad8f5;
+ text-transform:uppercase;
+}
+.live-stat strong{
+ display:block;
+ font-size:15px;
+ color:#ffffff;
+ margin-top:2px;
+}
+
+/* LEADERBOARD TABLE */
+.lb-cols{
+ display:grid;
+ grid-template-columns:28px 1fr 34px 48px 50px;
+ gap:4px;
+ padding:10px 6px 6px 6px;
+ font-size:11px;
+ font-weight:bold;
+ color:#6ad7f5;
+ text-transform:uppercase;
+ border-bottom:1px solid rgba(22,224,255,.18);
+}
+.lb-cols span:nth-child(n+3){
+ text-align:right;
+}
+#lbList{
+ flex:1;
+ overflow-y:auto;
+ margin-top:6px;
+ padding-right:2px;
+ touch-action:pan-y;
+}
+#lbList::-webkit-scrollbar{
+ width:5px;
+}
+#lbList::-webkit-scrollbar-thumb{
+ background:rgba(0,210,255,.35);
+ border-radius:999px;
+}
+.lb-row{
+ display:grid;
+ grid-template-columns:28px 1fr 34px 48px 50px;
+ gap:4px;
+ align-items:center;
+ padding:8px 6px;
+ margin-bottom:5px;
+ border-radius:9px;
+ background:rgba(8,22,52,.65);
+ border:1px solid rgba(22,224,255,.14);
+ font-size:12.5px;
+}
+.lb-row.current-player{
+ border-color:rgba(0,234,255,.65);
+ background:rgba(0,180,255,.16);
+}
+.lb-rank{
+ font-weight:bold;
+ text-align:center;
+ color:#8be4ff;
+}
+.lb-player{
+ font-weight:bold;
+ color:#f2fbff;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+.lb-num{
+ text-align:right;
+ color:#cbeaff;
+ font-variant-numeric:tabular-nums;
+}
+.lb-score{
+ text-align:right;
+ font-weight:bold;
+ color:#52e9ff;
+ font-variant-numeric:tabular-nums;
+}
+.lb-empty{
+ text-align:center;
+ color:#8ab4cc;
+ font-size:13px;
+ line-height:1.6;
+ padding:24px 10px;
+}
+.lb-footer{
+ padding-top:8px;
+ border-top:1px solid rgba(22,224,255,.18);
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ font-size:11px;
+ color:#7ca8c4;
+}
+.lb-clear{
+ padding:4px 9px;
+ border-radius:6px;
+ border:1px solid rgba(255,90,120,.5);
+ background:rgba(70,12,26,.6);
+ color:#ff9eb0;
+ font-size:11px;
+ font-weight:bold;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+
+/* MOBILE DRAWER MODE FOR LEADERBOARD */
+@media (max-width: 859px){
+ #leaderboard{
+  position:fixed;
+  top:0;
+  right:0;
+  height:100%;
+  height:100dvh;
+  width:min(86vw, 310px);
+  transform:translateX(0);
+  transition:transform 0.2s ease;
+ }
+ #leaderboard.collapsed{
+  display:flex;
+  transform:translateX(105%);
+  pointer-events:none;
+ }
+ #leaderboardBackdrop.visible{
+  display:block;
+ }
+}
 
 /* MOBILE TOUCH CONTROLS */
 #touchControls{
- position:fixed;
+ position:absolute;
  inset:0;
  pointer-events:none;
  display:none;
@@ -192,7 +537,7 @@ h1{
 
 /* VIRTUAL JOYSTICK */
 #joystickZone{
- position:fixed;
+ position:absolute;
  left:max(18px, env(safe-area-inset-left));
  bottom:max(22px, env(safe-area-inset-bottom));
  width:132px;
@@ -220,7 +565,7 @@ h1{
 
 /* ACTION BUTTONS (RIGHT SIDE) */
 #actionZone{
- position:fixed;
+ position:absolute;
  right:max(16px, env(safe-area-inset-right));
  bottom:max(22px, env(safe-area-inset-bottom));
  display:flex;
@@ -339,51 +684,109 @@ h1{
 </head>
 <body>
 
-<canvas id="game"></canvas>
+<div id="app">
+ <div id="gameWrap">
+  <canvas id="game"></canvas>
 
-<div id="ui">
- <div>🚀 GALAXY BATTLE</div>
- <div class="hud-right">
-  <div id="stats">Score: 0 | HP: 100 | Level: 1</div>
-  <button id="toggleTouchBtn" class="hud-btn" type="button" title="Toggle On-Screen Controls">🎮 Pad</button>
- </div>
-</div>
+  <div id="ui">
+   <div>🚀 GALAXY BATTLE</div>
+   <div class="hud-right">
+    <div id="stats">Score: 0 | HP: 100 | Level: 1 | DMG: 0</div>
+    <button id="toggleTouchBtn" class="hud-btn" type="button" title="Toggle On-Screen Controls">🎮 Pad</button>
+    <button id="toggleBoardBtn" class="hud-btn" type="button" title="Toggle Leaderboard">🏆 Board</button>
+   </div>
+  </div>
 
-<div id="bossUI">
- <div id="bossName">BOSS</div>
- <div id="bossBar"><div id="bossFill"></div></div>
-</div>
+  <div id="bossUI">
+   <div id="bossName">BOSS</div>
+   <div id="bossBar"><div id="bossFill"></div></div>
+  </div>
 
-<!-- ON-SCREEN TOUCH CONTROLS FOR MOBILE / TABLET -->
-<div id="touchControls" aria-hidden="true">
- <div id="joystickZone">
-  <div id="joystickKnob"></div>
- </div>
- <div id="actionZone">
-  <button id="btnAuto" class="touch-btn" type="button">AUTO FIRE: OFF</button>
-  <div class="action-row">
-   <button id="btnBoost" class="touch-btn" type="button">BOOST</button>
-   <button id="btnFire" class="touch-btn" type="button">FIRE</button>
+  <!-- ON-SCREEN TOUCH CONTROLS FOR MOBILE / TABLET -->
+  <div id="touchControls" aria-hidden="true">
+   <div id="joystickZone">
+    <div id="joystickKnob"></div>
+   </div>
+   <div id="actionZone">
+    <button id="btnAuto" class="touch-btn" type="button">AUTO FIRE: OFF</button>
+    <div class="action-row">
+     <button id="btnBoost" class="touch-btn" type="button">BOOST</button>
+     <button id="btnFire" class="touch-btn" type="button">FIRE</button>
+    </div>
+   </div>
+  </div>
+
+  <div id="overlay">
+   <div class="panel" id="panel">
+    <h1>GALAXY BATTLE</h1>
+    <p>Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level</p>
+    <div class="name-box">
+     <label for="playerNameInput">PILOT NAME (FOR LEADERBOARD)</label>
+     <input id="playerNameInput" class="name-input" type="text" maxlength="16" placeholder="Enter your name..." autocomplete="nickname">
+    </div>
+    <div class="controls-box">
+     <p class="controls-title">💻 Computer / Laptop:</p>
+     <p>WASD / Arrow Keys = Move &nbsp;|&nbsp; SPACE = Shoot &nbsp;|&nbsp; SHIFT = Boost</p>
+     <p class="controls-title" style="margin-top:8px;">📱 Mobile / Tablet:</p>
+     <p>Joystick or Drag Screen = Move &nbsp;|&nbsp; FIRE / AUTO &amp; BOOST buttons</p>
+    </div>
+    <div class="panel-actions">
+     <button class="start-btn" type="button" onclick="startGame()">START GAME</button>
+     <button class="secondary-btn" type="button" onclick="openLeaderboard()">🏆 Leaderboard</button>
+    </div>
+   </div>
   </div>
  </div>
-</div>
 
-<div id="overlay">
- <div class="panel" id="panel">
-  <h1>GALAXY BATTLE</h1>
-  <p>Survive the cosmic battlefield!</p>
-  <p>6 Enemies + 1 Boss Every Level</p>
-  <div class="controls-box">
-   <p class="controls-title">💻 Computer / Laptop:</p>
-   <p>WASD / Arrow Keys = Move &nbsp;|&nbsp; SPACE = Shoot &nbsp;|&nbsp; SHIFT = Boost</p>
-   <p class="controls-title" style="margin-top:8px;">📱 Mobile / Tablet:</p>
-   <p>Joystick or Drag Screen = Move &nbsp;|&nbsp; FIRE / AUTO &amp; BOOST buttons</p>
+ <div id="leaderboardBackdrop" onclick="closeLeaderboard()"></div>
+
+ <!-- SIDE LEADERBOARD -->
+ <aside id="leaderboard" aria-label="Leaderboard">
+  <div class="lb-header">
+   <div class="lb-title">🏆 LEADERBOARD</div>
+   <button id="closeBoardBtn" class="lb-close" type="button" title="Hide Leaderboard">✕</button>
   </div>
-  <button class="start-btn" type="button" onclick="startGame()">START GAME</button>
- </div>
+
+  <div id="liveCard">
+   <div class="live-top">
+    <span class="live-name" id="livePlayerName">Pilot</span>
+    <span class="live-badge" id="liveStatus">READY</span>
+   </div>
+   <div class="live-stats">
+    <div class="live-stat">
+     <span>Level</span>
+     <strong id="liveLevel">1</strong>
+    </div>
+    <div class="live-stat">
+     <span>Damage</span>
+     <strong id="liveDamage">0</strong>
+    </div>
+    <div class="live-stat">
+     <span>Score</span>
+     <strong id="liveScore">0</strong>
+    </div>
+   </div>
+  </div>
+
+  <div class="lb-cols">
+   <span>#</span>
+   <span>Player</span>
+   <span>Lvl</span>
+   <span>Dmg</span>
+   <span>Score</span>
+  </div>
+
+  <div id="lbList"></div>
+
+  <div class="lb-footer">
+   <span id="lbCount">0 Players</span>
+   <button id="clearBoardBtn" class="lb-clear" type="button">Reset</button>
+  </div>
+ </aside>
 </div>
 
 <script>
+const gameWrap = document.getElementById("gameWrap");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const overlay = document.getElementById("overlay");
@@ -394,11 +797,26 @@ const bossNameEl = document.getElementById("bossName");
 const statsEl = document.getElementById("stats");
 const touchControls = document.getElementById("touchControls");
 const toggleTouchBtn = document.getElementById("toggleTouchBtn");
+const toggleBoardBtn = document.getElementById("toggleBoardBtn");
+const closeBoardBtn = document.getElementById("closeBoardBtn");
+const clearBoardBtn = document.getElementById("clearBoardBtn");
+const leaderboardEl = document.getElementById("leaderboard");
+const leaderboardBackdrop = document.getElementById("leaderboardBackdrop");
+const lbListEl = document.getElementById("lbList");
+const lbCountEl = document.getElementById("lbCount");
+const livePlayerNameEl = document.getElementById("livePlayerName");
+const liveStatusEl = document.getElementById("liveStatus");
+const liveLevelEl = document.getElementById("liveLevel");
+const liveDamageEl = document.getElementById("liveDamage");
+const liveScoreEl = document.getElementById("liveScore");
 const joystickZone = document.getElementById("joystickZone");
 const joystickKnob = document.getElementById("joystickKnob");
 const btnFire = document.getElementById("btnFire");
 const btnBoost = document.getElementById("btnBoost");
 const btnAuto = document.getElementById("btnAuto");
+
+const STORAGE_KEY = "galaxy_battle_leaderboard_v1";
+const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
 
 const isTouchDevice = (
  ("ontouchstart" in window) ||
@@ -406,12 +824,18 @@ const isTouchDevice = (
  (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
 );
 
+function isMobileLayout(){
+ return window.innerWidth < 860;
+}
+
 let showTouchControls = isTouchDevice;
+let boardOpen = !isMobileLayout();
 let W = 0, H = 0, dpr = 1, unitScale = 1;
 let player = null, stars = [], bullets = [], enemies = [], particles = [], boss = null, bossBullets = [];
-let score = 0, health = 100, level = 1, running = false, keys = {}, spawnTimer = 0, killCount = 0;
+let score = 0, health = 100, level = 1, damageDealt = 0, running = false, keys = {}, spawnTimer = 0, killCount = 0;
 let shootDelay = 0, levelMessage = 0;
 let animId = null, lastTime = 0;
+let currentPlayerName = loadSavedName();
 
 // Touch & pointer state
 const touchState = {
@@ -427,6 +851,170 @@ const touchState = {
  mouseDragging: false
 };
 
+// LEADERBOARD STORAGE HELPERS
+function loadSavedName(){
+ try{
+  return localStorage.getItem(NAME_STORAGE_KEY) || "";
+ }catch(_){
+  return "";
+ }
+}
+function savePlayerName(name){
+ try{
+  localStorage.setItem(NAME_STORAGE_KEY, name);
+ }catch(_){}
+}
+function loadLeaderboard(){
+ try{
+  const raw = localStorage.getItem(STORAGE_KEY);
+  const data = raw ? JSON.parse(raw) : [];
+  return Array.isArray(data) ? data : [];
+ }catch(_){
+  return [];
+ }
+}
+function saveLeaderboard(entries){
+ try{
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+ }catch(_){}
+}
+function escapeHtml(str){
+ return String(str)
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;")
+  .replace(/'/g, "&#39;");
+}
+
+function recordScore(name, runScore, runLevel, runDamage){
+ const cleanName = (name || "Player").trim().slice(0, 16) || "Player";
+ const entries = loadLeaderboard();
+ const key = cleanName.toLowerCase();
+ const existingIdx = entries.findIndex(item => item.name.toLowerCase() === key);
+ let isNewBest = false;
+
+ if(existingIdx >= 0){
+  const prev = entries[existingIdx];
+  const improved = (
+   runScore > prev.score ||
+   (runScore === prev.score && runLevel > prev.level) ||
+   (runScore === prev.score && runLevel === prev.level && runDamage > prev.damage)
+  );
+  if(improved){
+   entries[existingIdx] = {
+    name: cleanName,
+    score: runScore,
+    level: runLevel,
+    damage: runDamage,
+    updatedAt: Date.now()
+   };
+   isNewBest = true;
+  }
+ } else {
+  entries.push({
+   name: cleanName,
+   score: runScore,
+   level: runLevel,
+   damage: runDamage,
+   updatedAt: Date.now()
+  });
+  isNewBest = runScore > 0 || runDamage > 0;
+ }
+
+ entries.sort((a, b) => (b.score - a.score) || (b.level - a.level) || (b.damage - a.damage));
+ const trimmed = entries.slice(0, 25);
+ saveLeaderboard(trimmed);
+ renderLeaderboard();
+ return isNewBest;
+}
+
+function renderLeaderboard(){
+ const entries = loadLeaderboard();
+ lbCountEl.textContent = entries.length === 1 ? "1 Player" : entries.length + " Players";
+
+ if(!entries.length){
+  lbListEl.innerHTML = `<div class="lb-empty">No scores yet!<br>Play a game to see your Level, Damage &amp; Score here.</div>`;
+  return;
+ }
+
+ const activeLower = (currentPlayerName || "Player").trim().toLowerCase();
+ lbListEl.innerHTML = entries.map((item, idx) => {
+  const rank = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : (idx + 1);
+  const isCurrent = item.name.toLowerCase() === activeLower;
+  return `
+   <div class="lb-row${isCurrent ? " current-player" : ""}">
+    <span class="lb-rank">${rank}</span>
+    <span class="lb-player" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+    <span class="lb-num">${item.level}</span>
+    <span class="lb-num">${item.damage}</span>
+    <span class="lb-score">${item.score}</span>
+   </div>
+  `;
+ }).join("");
+}
+
+function updateLiveCard(){
+ const displayName = (currentPlayerName || "Player").trim() || "Player";
+ livePlayerNameEl.textContent = displayName;
+ liveLevelEl.textContent = level;
+ liveDamageEl.textContent = damageDealt;
+ liveScoreEl.textContent = score;
+ if(running){
+  liveStatusEl.textContent = "LIVE";
+  liveStatusEl.style.borderColor = "#00ffa6";
+  liveStatusEl.style.color = "#7dffce";
+ } else {
+  liveStatusEl.textContent = "READY";
+  liveStatusEl.style.borderColor = "#52e9ff";
+  liveStatusEl.style.color = "#9ef4ff";
+ }
+}
+
+function syncLeaderboardUI(){
+ leaderboardEl.classList.toggle("collapsed", !boardOpen);
+ leaderboardBackdrop.classList.toggle("visible", boardOpen && isMobileLayout());
+ toggleBoardBtn.textContent = boardOpen ? "🏆 Board: ON" : "🏆 Board: OFF";
+ toggleBoardBtn.classList.toggle("active", boardOpen);
+ // Wait a frame for flex layout to settle, then resize canvas
+ requestAnimationFrame(resize);
+}
+function openLeaderboard(){
+ boardOpen = true;
+ syncLeaderboardUI();
+}
+function closeLeaderboard(){
+ boardOpen = false;
+ syncLeaderboardUI();
+}
+
+toggleBoardBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ boardOpen = !boardOpen;
+ syncLeaderboardUI();
+});
+closeBoardBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ closeLeaderboard();
+});
+clearBoardBtn.addEventListener("click", () => {
+ if(confirm("Clear all saved leaderboard scores?")){
+  saveLeaderboard([]);
+  renderLeaderboard();
+ }
+});
+
+// Pre-fill saved player name input
+const initialNameInput = document.getElementById("playerNameInput");
+if(initialNameInput){
+ initialNameInput.value = currentPlayerName;
+ initialNameInput.addEventListener("input", () => {
+  currentPlayerName = initialNameInput.value.trim();
+  updateLiveCard();
+  renderLeaderboard();
+ });
+}
+
 function updateAutoBtnUI(){
  btnAuto.textContent = touchState.autoFire ? "AUTO FIRE: ON" : "AUTO FIRE: OFF";
  btnAuto.classList.toggle("active", touchState.autoFire);
@@ -436,20 +1024,20 @@ updateAutoBtnUI();
 function syncTouchControlsVisibility(){
  touchControls.classList.toggle("visible", running && showTouchControls);
  toggleTouchBtn.textContent = showTouchControls ? "🎮 Pad: ON" : "🎮 Pad: OFF";
+ toggleTouchBtn.classList.toggle("active", showTouchControls);
 }
 syncTouchControlsVisibility();
 
-toggleTouchBtn.addEventListener("click", (e) => {
+toggleTouchBtn.addEventListener("click", e => {
  e.stopPropagation();
  showTouchControls = !showTouchControls;
  syncTouchControlsVisibility();
 });
 
 function resize(){
- const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
- const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
- W = Math.max(240, Math.floor(vw));
- H = Math.max(240, Math.floor(vh));
+ const rect = gameWrap.getBoundingClientRect();
+ W = Math.max(240, Math.floor(rect.width || window.innerWidth));
+ H = Math.max(240, Math.floor(rect.height || window.innerHeight));
  dpr = Math.min(window.devicePixelRatio || 1, 2);
 
  canvas.width = Math.floor(W * dpr);
@@ -475,13 +1063,16 @@ function resize(){
    if(s.y > H) s.y = Math.random() * H;
   });
  }
+ if(!running) draw();
 }
-window.addEventListener("resize", resize);
+window.addEventListener("resize", () => {
+ leaderboardBackdrop.classList.toggle("visible", boardOpen && isMobileLayout());
+ resize();
+});
 window.addEventListener("orientationchange", () => setTimeout(resize, 120));
 if(window.visualViewport){
  window.visualViewport.addEventListener("resize", resize);
 }
-resize();
 
 function starfield(){
  const count = W < 600 ? 140 : 220;
@@ -507,6 +1098,20 @@ function resetTouchInputs(){
 }
 
 function startGame(){
+ const nameEl = document.getElementById("playerNameInput");
+ if(nameEl){
+  currentPlayerName = (nameEl.value || "").trim().slice(0, 16) || "Player";
+  savePlayerName(currentPlayerName);
+ } else if(!currentPlayerName){
+  currentPlayerName = "Player";
+ }
+
+ // On mobile, close leaderboard drawer when starting game so full screen is clear
+ if(isMobileLayout() && boardOpen){
+  boardOpen = false;
+  syncLeaderboardUI();
+ }
+
  if(animId !== null){
   cancelAnimationFrame(animId);
   animId = null;
@@ -515,6 +1120,7 @@ function startGame(){
  score = 0;
  health = 100;
  level = 1;
+ damageDealt = 0;
  killCount = 0;
  bullets = [];
  enemies = [];
@@ -527,6 +1133,7 @@ function startGame(){
  running = true;
  shootDelay = 0;
  levelMessage = 0;
+ resize();
  player = {
   x: W / 2,
   y: H - (showTouchControls ? Math.min(170, H * 0.26) : 100),
@@ -536,12 +1143,19 @@ function startGame(){
  starfield();
  bossUI.style.display = "none";
  syncTouchControlsVisibility();
+ updateLiveCard();
+ renderLeaderboard();
  lastTime = performance.now();
  animId = requestAnimationFrame(loop);
 }
 
 // KEYBOARD CONTROLS (COMPUTER & LAPTOP)
 window.addEventListener("keydown", e => {
+ const tag = document.activeElement && document.activeElement.tagName;
+ if(tag === "INPUT" || tag === "TEXTAREA"){
+  if(e.key === "Enter" && !running) startGame();
+  return;
+ }
  keys[e.key.toLowerCase()] = true;
  if([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)){
   e.preventDefault();
@@ -555,7 +1169,7 @@ window.addEventListener("blur", () => {
  resetTouchInputs();
 });
 
-// VIRTUAL JOYSTICK (MULTI-TOUCH)
+// VIRTUAL JOYSTICK (MULTI-TOUCH + MOUSE)
 function updateJoystickFromPoint(clientX, clientY){
  const rect = joystickZone.getBoundingClientRect();
  const cx = rect.left + rect.width / 2;
@@ -676,7 +1290,7 @@ btnAuto.addEventListener("click", () => {
  }
 });
 
-// DIRECT CANVAS TOUCH-DRAG (MOVE SHIP BY SLIDING FINGER ANYWHERE ON SCREEN)
+// DIRECT CANVAS TOUCH-DRAG
 canvas.addEventListener("touchstart", e => {
  if(!running) return;
  e.preventDefault();
@@ -717,7 +1331,7 @@ function endCanvasDrag(e){
 canvas.addEventListener("touchend", endCanvasDrag, {passive: false});
 canvas.addEventListener("touchcancel", endCanvasDrag, {passive: false});
 
-// OPTIONAL MOUSE DRAG ON COMPUTER (HOLD LEFT CLICK TO MOVE & SHOOT)
+// OPTIONAL MOUSE DRAG ON COMPUTER
 canvas.addEventListener("mousedown", e => {
  if(!running || e.button !== 0) return;
  touchState.mouseDragging = true;
@@ -794,6 +1408,7 @@ function nextLevel(){
  bossBullets = [];
  bossUI.style.display = "none";
  levelMessage = 100;
+ updateLiveCard();
 }
 
 function update(dt){
@@ -829,7 +1444,7 @@ function update(dt){
  player.x = Math.max(22, Math.min(W - 22, player.x));
  player.y = Math.max(55, Math.min(H - 34, player.y));
 
- // Shooting (Keyboard SPACE, Touch FIRE button, Mouse drag, or Auto-Fire)
+ // Shooting
  shootDelay -= dt;
  const wantsToShoot = Boolean(
   keys[" "] ||
@@ -869,6 +1484,7 @@ function update(dt){
   }
  });
 
+ let statsChanged = false;
  bullets.forEach(b => {
   enemies.forEach(e => {
    if(e.y > -100 && Math.hypot(b.x - e.x, b.y - e.y) < e.r + 6){
@@ -876,7 +1492,9 @@ function update(dt){
     b.y = -999;
     e.y = -999;
     score += 10;
+    damageDealt += 20;
     killCount++;
+    statsChanged = true;
    }
   });
  });
@@ -913,6 +1531,8 @@ function update(dt){
     explode(b.x, b.y, "#ffb300");
     b.y = -999;
     boss.hp -= 5;
+    damageDealt += 5;
+    statsChanged = true;
    }
   });
 
@@ -931,6 +1551,7 @@ function update(dt){
   if(boss.hp <= 0){
    explode(boss.x, boss.y, "#ff00ff");
    score += 100;
+   statsChanged = true;
    nextLevel();
   }
  }
@@ -951,9 +1572,11 @@ function update(dt){
  });
 
  if(levelMessage > 0) levelMessage = Math.max(0, levelMessage - dt);
- if(health <= 0) endGame();
+ if(statsChanged) updateLiveCard();
 
- statsEl.textContent = "Score: " + score + " | HP: " + Math.max(0, Math.round(health)) + " | Level: " + level;
+ statsEl.textContent = "Score: " + score + " | HP: " + Math.max(0, Math.round(health)) + " | Level: " + level + " | DMG: " + damageDealt;
+
+ if(health <= 0) endGame();
 }
 
 function draw(){
@@ -1095,6 +1718,12 @@ function clampFont(min, max, val){
 
 function loop(now){
  if(!running) return;
+ // Pause game simulation while mobile leaderboard drawer covers the screen
+ if(isMobileLayout() && boardOpen){
+  lastTime = now;
+  animId = requestAnimationFrame(loop);
+  return;
+ }
  const dt = Math.min((now - lastTime) / 16.6667, 2.5);
  lastTime = now;
  update(dt);
@@ -1113,15 +1742,53 @@ function endGame(){
  resetTouchInputs();
  syncTouchControlsVisibility();
  bossUI.style.display = "none";
+
+ const isNewBest = recordScore(currentPlayerName, score, level, damageDealt);
+ updateLiveCard();
+
  overlay.style.display = "flex";
  panel.innerHTML = `
   <h1>GAME OVER</h1>
-  <p>Your Score: ${score}</p>
-  <p>Level Reached: ${level}</p>
-  <button class="start-btn" type="button" onclick="startGame()">PLAY AGAIN</button>`;
+  ${isNewBest ? '<div class="new-best">★ NEW BEST RECORD!</div>' : ''}
+  <p>Pilot: <strong>${escapeHtml(currentPlayerName)}</strong></p>
+  <div class="summary-grid">
+   <div class="summary-card">
+    <div class="summary-label">Level</div>
+    <div class="summary-val">${level}</div>
+   </div>
+   <div class="summary-card">
+    <div class="summary-label">Damage</div>
+    <div class="summary-val">${damageDealt}</div>
+   </div>
+   <div class="summary-card">
+    <div class="summary-label">Score</div>
+    <div class="summary-val">${score}</div>
+   </div>
+  </div>
+  <div class="name-box">
+   <label for="playerNameInput">CHANGE PILOT NAME</label>
+   <input id="playerNameInput" class="name-input" type="text" maxlength="16" value="${escapeHtml(currentPlayerName)}" placeholder="Enter your name..." autocomplete="nickname">
+  </div>
+  <div class="panel-actions">
+   <button class="start-btn" type="button" onclick="startGame()">PLAY AGAIN</button>
+   <button class="secondary-btn" type="button" onclick="openLeaderboard()">🏆 Leaderboard</button>
+  </div>`;
+
+ const newInput = document.getElementById("playerNameInput");
+ if(newInput){
+  newInput.addEventListener("input", () => {
+   currentPlayerName = newInput.value.trim();
+   updateLiveCard();
+   renderLeaderboard();
+  });
+ }
 }
 
-// Render initial animated background stars behind start menu
+// Initialize UI, Leaderboard & Background
+syncLeaderboardUI();
+updateLiveCard();
+renderLeaderboard();
+resize();
 starfield();
 draw();
 </script>
