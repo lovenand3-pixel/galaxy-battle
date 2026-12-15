@@ -1,7 +1,7 @@
 import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "galaxy-battle-leaderboard";
-const BLOB_KEY = "top-scores-v2";
+const BLOB_KEY = "top-scores-v3";
 const CONFIG_KEY = "site-config";
 const MAX_ENTRIES = 50;
 

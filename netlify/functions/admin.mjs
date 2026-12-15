@@ -2,7 +2,7 @@ import { getStore } from "@netlify/blobs";
 import { timingSafeEqual } from "node:crypto";
 
 const STORE_NAME = "galaxy-battle-leaderboard";
-const SCORES_KEY = "top-scores-v2";
+const SCORES_KEY = "top-scores-v3";
 const CONFIG_KEY = "site-config";
 const MAX_ENTRIES = 50;
 
