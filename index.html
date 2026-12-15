@@ -1163,7 +1163,8 @@ const btnFire = document.getElementById("btnFire");
 const btnBoost = document.getElementById("btnBoost");
 const btnAuto = document.getElementById("btnAuto");
 
-const STORAGE_KEY = "galaxy_battle_leaderboard_v1";
+const STORAGE_KEY = "galaxy_battle_leaderboard_v2";
+try{ localStorage.removeItem("galaxy_battle_leaderboard_v1"); }catch(_){}
 const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
 const CONFIG_STORAGE_KEY = "galaxy_battle_site_config_v1";
 const API_URL = "/api/leaderboard";
