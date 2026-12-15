@@ -106,6 +106,37 @@ canvas{
  transform:scale(0.95);
 }
 
+/* LIVE GLOBAL ANNOUNCEMENT BANNER */
+#announcementBar{
+ position:absolute;
+ top:calc(max(10px, env(safe-area-inset-top)) + 44px);
+ left:50%;
+ transform:translateX(-50%);
+ max-width:min(90%, 560px);
+ padding:7px 16px;
+ border-radius:999px;
+ background:linear-gradient(90deg, rgba(18,40,92,.92), rgba(75,20,75,.92));
+ border:1px solid rgba(255,204,0,.78);
+ box-shadow:0 0 18px rgba(255,190,0,.3);
+ color:#fff5cc;
+ font-size:clamp(12px, 2vw, 14px);
+ font-weight:bold;
+ text-align:center;
+ display:none;
+ pointer-events:none;
+ z-index:31;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#announcementBar.visible{
+ display:block;
+}
+#gameLogo{
+ pointer-events:auto;
+ cursor:default;
+}
+
 /* BOSS HEALTH BAR */
 #bossUI{
  position:absolute;
@@ -117,6 +148,10 @@ canvas{
  text-align:center;
  pointer-events:none;
  z-index:10;
+ transition:top 0.15s ease;
+}
+#bossUI.with-banner{
+ top:calc(max(10px, env(safe-area-inset-top)) + 84px);
 }
 #bossName{
  font-size:clamp(12px, 2.2vw, 16px);
@@ -710,6 +745,177 @@ h1{
   height:52px;
  }
 }
+/* HIDDEN ADMIN PANEL MODAL (OWNER ONLY) */
+#adminModal{
+ position:fixed;
+ inset:0;
+ display:none;
+ align-items:center;
+ justify-content:center;
+ padding:14px;
+ background:rgba(0,4,16,.84);
+ z-index:60;
+}
+#adminModal.open{
+ display:flex;
+}
+.admin-card{
+ width:min(95vw, 520px);
+ max-height:90dvh;
+ overflow-y:auto;
+ padding:20px;
+ border-radius:18px;
+ border:1px solid #00e5ff;
+ background:linear-gradient(180deg, rgba(6,18,46,.98), rgba(3,10,28,.98));
+ box-shadow:0 0 36px rgba(0,210,255,.32);
+ touch-action:pan-y;
+}
+.admin-head{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ padding-bottom:10px;
+ border-bottom:1px solid rgba(22,224,255,.25);
+ margin-bottom:14px;
+}
+.admin-head h2{
+ font-size:18px;
+ color:#52e9ff;
+ letter-spacing:0.6px;
+}
+.admin-section{
+ margin-bottom:16px;
+ padding:12px;
+ border-radius:12px;
+ background:rgba(0,180,255,.07);
+ border:1px solid rgba(22,224,255,.22);
+}
+.admin-section h3{
+ font-size:13px;
+ color:#7ceeff;
+ margin-bottom:8px;
+ text-transform:uppercase;
+ letter-spacing:0.5px;
+}
+.admin-field{
+ display:flex;
+ flex-direction:column;
+ gap:4px;
+ margin-bottom:9px;
+}
+.admin-field label{
+ font-size:12px;
+ color:#b9e5ff;
+}
+.admin-input{
+ width:100%;
+ padding:9px 11px;
+ border-radius:8px;
+ border:1px solid rgba(22,224,255,.45);
+ background:rgba(2,10,28,.92);
+ color:#ffffff;
+ font-size:14px;
+ outline:none;
+}
+.admin-input:focus{
+ border-color:#7ef6ff;
+ box-shadow:0 0 10px rgba(0,224,255,.35);
+}
+.admin-grid-2{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:8px;
+}
+.admin-grid-3{
+ display:grid;
+ grid-template-columns:1fr 1fr 1fr;
+ gap:8px;
+}
+.admin-btn-row{
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+ margin-top:8px;
+}
+.admin-btn{
+ padding:9px 14px;
+ border:none;
+ border-radius:8px;
+ background:#00cfff;
+ color:#031020;
+ font-size:13px;
+ font-weight:bold;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+.admin-btn.secondary{
+ background:rgba(8,30,68,.9);
+ color:#9ef4ff;
+ border:1px solid rgba(0,224,255,.5);
+}
+.admin-btn.danger{
+ background:rgba(165,20,50,.9);
+ color:#ffe4ea;
+ border:1px solid rgba(255,90,120,.7);
+}
+.admin-status{
+ margin-bottom:12px;
+ padding:9px 11px;
+ border-radius:8px;
+ font-size:12.5px;
+ line-height:1.45;
+ display:none;
+}
+.admin-status.ok{
+ display:block;
+ background:rgba(0,220,140,.15);
+ border:1px solid #00ffa6;
+ color:#9effdc;
+}
+.admin-status.err{
+ display:block;
+ background:rgba(255,50,90,.16);
+ border:1px solid #ff4d79;
+ color:#ffb8c8;
+}
+.admin-player-list{
+ max-height:200px;
+ overflow-y:auto;
+ display:flex;
+ flex-direction:column;
+ gap:6px;
+ margin-top:8px;
+ touch-action:pan-y;
+}
+.admin-player-row{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ padding:7px 9px;
+ border-radius:8px;
+ background:rgba(4,16,40,.85);
+ border:1px solid rgba(22,224,255,.18);
+ font-size:12.5px;
+}
+.admin-player-meta{
+ color:#c9ecff;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+.admin-del-btn{
+ padding:4px 9px;
+ border-radius:6px;
+ border:1px solid rgba(255,90,120,.65);
+ background:rgba(95,12,32,.85);
+ color:#ffb3c3;
+ font-size:11px;
+ font-weight:bold;
+ cursor:pointer;
+ flex-shrink:0;
+}
 </style>
 </head>
 <body>
@@ -719,13 +925,15 @@ h1{
   <canvas id="game"></canvas>
 
   <div id="ui">
-   <div>🚀 GALAXY BATTLE</div>
+   <div id="gameLogo">🚀 GALAXY BATTLE</div>
    <div class="hud-right">
     <div id="stats">Score: 0 | HP: 100 | Level: 1 | DMG: 0</div>
     <button id="toggleTouchBtn" class="hud-btn" type="button" title="Toggle On-Screen Controls">🎮 Pad</button>
     <button id="toggleBoardBtn" class="hud-btn" type="button" title="Toggle Leaderboard">🏆 Board</button>
    </div>
   </div>
+
+  <div id="announcementBar" role="status" aria-live="polite"></div>
 
   <div id="bossUI">
    <div id="bossName">BOSS</div>
@@ -748,8 +956,8 @@ h1{
 
   <div id="overlay">
    <div class="panel" id="panel">
-    <h1>GALAXY BATTLE</h1>
-    <p>Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level</p>
+    <h1 id="startTitle">GALAXY BATTLE</h1>
+    <p id="startWelcome">Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level</p>
     <div class="name-box">
      <label for="playerNameInput">PILOT NAME (FOR LEADERBOARD)</label>
      <input id="playerNameInput" class="name-input" type="text" maxlength="16" placeholder="Enter your name..." autocomplete="nickname">
@@ -821,6 +1029,94 @@ h1{
  </aside>
 </div>
 
+<!-- HIDDEN ADMIN PANEL (ONLY OPENS VIA ?admin=1, 5 TAPS ON LOGO, OR CTRL+SHIFT+A) -->
+<div id="adminModal" aria-hidden="true">
+ <div class="admin-card">
+  <div class="admin-head">
+   <h2>🔐 ADMIN PANEL</h2>
+   <button id="adminCloseBtn" class="lb-close" type="button" title="Close Admin Panel">✕</button>
+  </div>
+  <div id="adminStatus" class="admin-status"></div>
+
+  <!-- LOGIN VIEW -->
+  <div id="adminLoginView">
+   <div class="admin-section">
+    <h3>Owner Login</h3>
+    <div class="admin-field">
+     <label for="adminPassInput">Admin Password</label>
+     <input id="adminPassInput" class="admin-input" type="password" placeholder="Enter your private admin password..." autocomplete="current-password">
+    </div>
+    <div class="admin-btn-row">
+     <button id="adminUnlockBtn" class="admin-btn" type="button">Unlock Panel</button>
+    </div>
+   </div>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="adminDashView" style="display:none;">
+   <div class="admin-section">
+    <h3>📢 Live Announcement &amp; Game Text</h3>
+    <div class="admin-field">
+     <label for="adminAnnouncement">Live Banner (Everyone Worldwide Sees This)</label>
+     <input id="adminAnnouncement" class="admin-input" type="text" maxlength="160" placeholder="Type any live message for all players... (leave empty to hide)">
+    </div>
+    <div class="admin-field">
+     <label for="adminGameTitle">Game Title</label>
+     <input id="adminGameTitle" class="admin-input" type="text" maxlength="32" placeholder="GALAXY BATTLE">
+    </div>
+    <div class="admin-field">
+     <label for="adminWelcomeText">Start Screen Welcome Text</label>
+     <input id="adminWelcomeText" class="admin-input" type="text" maxlength="140" placeholder="Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level">
+    </div>
+    <div class="admin-btn-row">
+     <button id="adminSaveConfigBtn" class="admin-btn" type="button">Save &amp; Publish Worldwide</button>
+     <button id="adminClearBannerBtn" class="admin-btn secondary" type="button">Clear Banner</button>
+    </div>
+   </div>
+
+   <div class="admin-section">
+    <h3>➕ Add / Update Player on World Board</h3>
+    <div class="admin-grid-2">
+     <div class="admin-field">
+      <label for="adminPName">Player Name</label>
+      <input id="adminPName" class="admin-input" type="text" maxlength="16" placeholder="e.g. Mohit">
+     </div>
+     <div class="admin-field">
+      <label for="adminPCountry">Country Code (optional)</label>
+      <input id="adminPCountry" class="admin-input" type="text" maxlength="2" placeholder="PK / IN / US">
+     </div>
+    </div>
+    <div class="admin-grid-3">
+     <div class="admin-field">
+      <label for="adminPLevel">Level</label>
+      <input id="adminPLevel" class="admin-input" type="number" min="1" max="10000" value="1">
+     </div>
+     <div class="admin-field">
+      <label for="adminPDamage">Damage</label>
+      <input id="adminPDamage" class="admin-input" type="number" min="0" max="50000000" value="100">
+     </div>
+     <div class="admin-field">
+      <label for="adminPScore">Score</label>
+      <input id="adminPScore" class="admin-input" type="number" min="0" max="10000000" value="100">
+     </div>
+    </div>
+    <div class="admin-btn-row">
+     <button id="adminAddPlayerBtn" class="admin-btn" type="button">Save Player Worldwide</button>
+    </div>
+   </div>
+
+   <div class="admin-section">
+    <h3>🏆 Manage World Leaderboard</h3>
+    <div id="adminPlayerList" class="admin-player-list"></div>
+    <div class="admin-btn-row" style="margin-top:10px;justify-content:space-between;">
+     <button id="adminClearAllBtn" class="admin-btn danger" type="button">Reset All World Scores</button>
+     <button id="adminLogoutBtn" class="admin-btn secondary" type="button">Lock / Logout</button>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+
 <script>
 const gameWrap = document.getElementById("gameWrap");
 const canvas = document.getElementById("game");
@@ -855,8 +1151,18 @@ const btnAuto = document.getElementById("btnAuto");
 
 const STORAGE_KEY = "galaxy_battle_leaderboard_v1";
 const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
+const CONFIG_STORAGE_KEY = "galaxy_battle_site_config_v1";
 const API_URL = "/api/leaderboard";
+const ADMIN_API_URL = "/api/admin";
 const CAN_USE_API = location.protocol === "http:" || location.protocol === "https:";
+const gameLogoEl = document.getElementById("gameLogo");
+const announcementBarEl = document.getElementById("announcementBar");
+let adminOpen = false;
+let siteConfig = {
+ gameTitle: "GALAXY BATTLE",
+ welcomeText: "Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level",
+ announcement: ""
+};
 
 const isTouchDevice = (
  ("ontouchstart" in window) ||
@@ -989,6 +1295,35 @@ function mergeScoreLocally(name, runScore, runLevel, runDamage){
  return { isNewBest, rank: rankIdx >= 0 ? rankIdx + 1 : null };
 }
 
+function applySiteConfig(cfg){
+ if(!cfg || typeof cfg !== "object") return;
+ siteConfig = {
+  gameTitle: (cfg.gameTitle || "GALAXY BATTLE").trim() || "GALAXY BATTLE",
+  welcomeText: (cfg.welcomeText || "Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level").trim(),
+  announcement: (cfg.announcement || "").trim()
+ };
+ try{
+  localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(siteConfig));
+ }catch(_){}
+
+ document.title = siteConfig.gameTitle;
+ if(gameLogoEl) gameLogoEl.textContent = "🚀 " + siteConfig.gameTitle;
+ const startTitleEl = document.getElementById("startTitle");
+ const startWelcomeEl = document.getElementById("startWelcome");
+ if(startTitleEl) startTitleEl.textContent = siteConfig.gameTitle;
+ if(startWelcomeEl) startWelcomeEl.textContent = siteConfig.welcomeText;
+
+ if(siteConfig.announcement){
+  announcementBarEl.textContent = "📢 " + siteConfig.announcement;
+  announcementBarEl.classList.add("visible");
+  bossUI.classList.add("with-banner");
+ } else {
+  announcementBarEl.textContent = "";
+  announcementBarEl.classList.remove("visible");
+  bossUI.classList.remove("with-banner");
+ }
+}
+
 async function fetchGlobalLeaderboard(){
  if(!CAN_USE_API || isSyncingBoard) return;
  isSyncingBoard = true;
@@ -1002,6 +1337,10 @@ async function fetchGlobalLeaderboard(){
     leaderboardEntries = data.entries;
     saveLeaderboard(leaderboardEntries);
     renderLeaderboard();
+    if(adminOpen) renderAdminPlayerList();
+   }
+   if(data && data.config){
+    applySiteConfig(data.config);
    }
   }
  }catch(_){
@@ -1293,9 +1632,19 @@ function startGame(){
 
 // KEYBOARD CONTROLS (COMPUTER & LAPTOP)
 window.addEventListener("keydown", e => {
+ if(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a"){
+  e.preventDefault();
+  openAdminPanel();
+  return;
+ }
+ if(e.key === "Escape" && adminOpen){
+  closeAdminPanel();
+  return;
+ }
+ if(adminOpen) return;
  const tag = document.activeElement && document.activeElement.tagName;
  if(tag === "INPUT" || tag === "TEXTAREA"){
-  if(e.key === "Enter" && !running) startGame();
+  if(e.key === "Enter" && !running && document.activeElement.id === "playerNameInput") startGame();
   return;
  }
  keys[e.key.toLowerCase()] = true;
@@ -1862,8 +2211,8 @@ function clampFont(min, max, val){
 
 function loop(now){
  if(!running) return;
- // Pause game simulation while mobile leaderboard drawer covers the screen
- if(isMobileLayout() && boardOpen){
+ // Pause game simulation while mobile leaderboard drawer or admin modal is open
+ if(adminOpen || (isMobileLayout() && boardOpen)){
   lastTime = now;
   animId = requestAnimationFrame(loop);
   return;
@@ -1942,6 +2291,275 @@ function endGame(){
  });
 }
 
+// ========================================================
+// HIDDEN OWNER ADMIN PANEL CONTROLLER
+// ========================================================
+const adminModal = document.getElementById("adminModal");
+const adminCloseBtn = document.getElementById("adminCloseBtn");
+const adminStatusEl = document.getElementById("adminStatus");
+const adminLoginView = document.getElementById("adminLoginView");
+const adminDashView = document.getElementById("adminDashView");
+const adminPassInput = document.getElementById("adminPassInput");
+const adminUnlockBtn = document.getElementById("adminUnlockBtn");
+const adminAnnouncementInput = document.getElementById("adminAnnouncement");
+const adminGameTitleInput = document.getElementById("adminGameTitle");
+const adminWelcomeTextInput = document.getElementById("adminWelcomeText");
+const adminSaveConfigBtn = document.getElementById("adminSaveConfigBtn");
+const adminClearBannerBtn = document.getElementById("adminClearBannerBtn");
+const adminPNameInput = document.getElementById("adminPName");
+const adminPCountryInput = document.getElementById("adminPCountry");
+const adminPLevelInput = document.getElementById("adminPLevel");
+const adminPDamageInput = document.getElementById("adminPDamage");
+const adminPScoreInput = document.getElementById("adminPScore");
+const adminAddPlayerBtn = document.getElementById("adminAddPlayerBtn");
+const adminPlayerListEl = document.getElementById("adminPlayerList");
+const adminClearAllBtn = document.getElementById("adminClearAllBtn");
+const adminLogoutBtn = document.getElementById("adminLogoutBtn");
+
+const ADMIN_SESSION_KEY = "galaxy_battle_admin_session_v1";
+let adminPassword = "";
+try{
+ adminPassword = sessionStorage.getItem(ADMIN_SESSION_KEY) || "";
+}catch(_){}
+
+function setAdminStatus(msg, type){
+ if(!msg){
+  adminStatusEl.textContent = "";
+  adminStatusEl.className = "admin-status";
+  return;
+ }
+ adminStatusEl.textContent = msg;
+ adminStatusEl.className = "admin-status " + (type === "err" ? "err" : "ok");
+}
+
+function populateAdminFields(){
+ adminAnnouncementInput.value = siteConfig.announcement || "";
+ adminGameTitleInput.value = siteConfig.gameTitle || "GALAXY BATTLE";
+ adminWelcomeTextInput.value = siteConfig.welcomeText || "";
+ renderAdminPlayerList();
+}
+
+function renderAdminPlayerList(){
+ if(!leaderboardEntries.length){
+  adminPlayerListEl.innerHTML = `<div style="color:#8ab4cc;font-size:12px;text-align:center;padding:10px;">No players on the board yet.</div>`;
+  return;
+ }
+ adminPlayerListEl.innerHTML = leaderboardEntries.map((item, idx) => `
+  <div class="admin-player-row">
+   <span class="admin-player-meta">#${idx + 1} ${countryFlag(item.countryCode)}<strong>${escapeHtml(item.name)}</strong> — Lvl ${item.level} | DMG ${item.damage} | Score ${item.score}</span>
+   <button class="admin-del-btn" type="button" data-del-name="${escapeHtml(item.name)}">Delete</button>
+  </div>
+ `).join("");
+}
+
+adminPlayerListEl.addEventListener("click", e => {
+ const btn = e.target.closest("[data-del-name]");
+ if(!btn) return;
+ const targetName = btn.getAttribute("data-del-name");
+ if(targetName && confirm(`Delete "${targetName}" from the World Leaderboard?`)){
+  runAdminAction({ action: "deletePlayer", name: targetName }, `Deleted "${targetName}" from World Board!`);
+ }
+});
+
+function showAdminDashboard(){
+ adminLoginView.style.display = "none";
+ adminDashView.style.display = "block";
+ populateAdminFields();
+}
+function showAdminLogin(){
+ adminLoginView.style.display = "block";
+ adminDashView.style.display = "none";
+ adminPassInput.value = "";
+ setTimeout(() => adminPassInput.focus(), 50);
+}
+
+async function runAdminAction(payload, successMsg){
+ setAdminStatus("Working...", "ok");
+ if(!CAN_USE_API){
+  // Local file:// preview mode
+  if(payload.action === "updateConfig"){
+   applySiteConfig(payload);
+   populateAdminFields();
+   setAdminStatus("Saved locally (preview mode).", "ok");
+  } else if(payload.action === "upsertPlayer"){
+   mergeScoreLocally(payload.name, Number(payload.score) || 0, Number(payload.level) || 1, Number(payload.damage) || 0);
+   renderAdminPlayerList();
+   setAdminStatus("Saved locally (preview mode).", "ok");
+  } else if(payload.action === "deletePlayer"){
+   const key = String(payload.name || "").toLowerCase();
+   leaderboardEntries = leaderboardEntries.filter(i => i.name.toLowerCase() !== key);
+   saveLeaderboard(leaderboardEntries);
+   renderLeaderboard();
+   renderAdminPlayerList();
+   setAdminStatus("Deleted locally (preview mode).", "ok");
+  } else if(payload.action === "clearLeaderboard"){
+   leaderboardEntries = [];
+   saveLeaderboard([]);
+   renderLeaderboard();
+   renderAdminPlayerList();
+   setAdminStatus("Cleared locally (preview mode).", "ok");
+  } else if(payload.action === "verify"){
+   showAdminDashboard();
+   setAdminStatus("Local preview unlocked (live site uses Netlify ADMIN_PASSWORD).", "ok");
+  }
+  return true;
+ }
+
+ try{
+  const res = await fetch(ADMIN_API_URL, {
+   method: "POST",
+   headers: {
+    "Content-Type": "application/json",
+    "x-admin-password": adminPassword
+   },
+   body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+
+  if(!res.ok){
+   if(res.status === 401){
+    adminPassword = "";
+    try{ sessionStorage.removeItem(ADMIN_SESSION_KEY); }catch(_){}
+    showAdminLogin();
+    setAdminStatus("❌ Wrong admin password.", "err");
+   } else if(data.setupRequired){
+    setAdminStatus("⚙️ Setup Needed: Go to Netlify Dashboard → Project configuration → Environment variables → Add ADMIN_PASSWORD (scope: Functions), then redeploy!", "err");
+   } else {
+    setAdminStatus("❌ " + (data.error || "Request failed (HTTP " + res.status + ")"), "err");
+   }
+   return false;
+  }
+
+  try{ sessionStorage.setItem(ADMIN_SESSION_KEY, adminPassword); }catch(_){}
+  if(Array.isArray(data.entries)){
+   isGlobalMode = true;
+   leaderboardEntries = data.entries;
+   saveLeaderboard(leaderboardEntries);
+   renderLeaderboard();
+  }
+  if(data.config){
+   applySiteConfig(data.config);
+  }
+  showAdminDashboard();
+  setAdminStatus(successMsg ? "✅ " + successMsg : "", "ok");
+  return true;
+ }catch(_){
+  setAdminStatus("❌ Could not reach /api/admin. Check internet or Netlify deploy.", "err");
+  return false;
+ }
+}
+
+function openAdminPanel(){
+ adminOpen = true;
+ keys = {};
+ resetTouchInputs();
+ adminModal.classList.add("open");
+ adminModal.setAttribute("aria-hidden", "false");
+ setAdminStatus("");
+ if(!CAN_USE_API){
+  showAdminDashboard();
+  setAdminStatus("Local file preview mode (on live Netlify site, password is required).", "ok");
+ } else if(adminPassword){
+  runAdminAction({ action: "verify" }, "");
+ } else {
+  showAdminLogin();
+ }
+}
+
+function closeAdminPanel(){
+ adminOpen = false;
+ adminModal.classList.remove("open");
+ adminModal.setAttribute("aria-hidden", "true");
+}
+
+adminCloseBtn.addEventListener("click", closeAdminPanel);
+adminModal.addEventListener("click", e => {
+ if(e.target === adminModal) closeAdminPanel();
+});
+
+adminUnlockBtn.addEventListener("click", () => {
+ const entered = adminPassInput.value;
+ if(!entered){
+  setAdminStatus("Please enter your admin password.", "err");
+  return;
+ }
+ adminPassword = entered;
+ runAdminAction({ action: "verify" }, "Admin Panel unlocked!");
+});
+adminPassInput.addEventListener("keydown", e => {
+ if(e.key === "Enter") adminUnlockBtn.click();
+});
+
+adminSaveConfigBtn.addEventListener("click", () => {
+ runAdminAction({
+  action: "updateConfig",
+  announcement: adminAnnouncementInput.value,
+  gameTitle: adminGameTitleInput.value,
+  welcomeText: adminWelcomeTextInput.value
+ }, "Published worldwide! Everyone sees your changes now.");
+});
+
+adminClearBannerBtn.addEventListener("click", () => {
+ adminAnnouncementInput.value = "";
+ runAdminAction({
+  action: "updateConfig",
+  announcement: "",
+  gameTitle: adminGameTitleInput.value,
+  welcomeText: adminWelcomeTextInput.value
+ }, "Live announcement banner cleared!");
+});
+
+adminAddPlayerBtn.addEventListener("click", () => {
+ const name = adminPNameInput.value.trim();
+ if(!name){
+  setAdminStatus("Please enter a player name.", "err");
+  return;
+ }
+ runAdminAction({
+  action: "upsertPlayer",
+  name,
+  countryCode: adminPCountryInput.value.trim(),
+  level: Number(adminPLevelInput.value) || 1,
+  damage: Number(adminPDamageInput.value) || 0,
+  score: Number(adminPScoreInput.value) || 0
+ }, `Saved "${name}" on World Leaderboard!`);
+});
+
+adminClearAllBtn.addEventListener("click", () => {
+ if(confirm("Are you sure you want to RESET ALL World Leaderboard scores?")){
+  runAdminAction({ action: "clearLeaderboard" }, "All World Leaderboard scores cleared!");
+ }
+});
+
+adminLogoutBtn.addEventListener("click", () => {
+ adminPassword = "";
+ try{ sessionStorage.removeItem(ADMIN_SESSION_KEY); }catch(_){}
+ showAdminLogin();
+ setAdminStatus("Logged out.", "ok");
+});
+
+// Secret 5-tap trigger on top-left logo (works on mobile & laptop, invisible to players)
+let logoTapCount = 0;
+let logoTapTimer = null;
+if(gameLogoEl){
+ gameLogoEl.addEventListener("click", () => {
+  logoTapCount++;
+  clearTimeout(logoTapTimer);
+  if(logoTapCount >= 5){
+   logoTapCount = 0;
+   openAdminPanel();
+  } else {
+   logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2200);
+  }
+ });
+}
+
+// Load cached site config if any
+try{
+ const savedCfg = localStorage.getItem(CONFIG_STORAGE_KEY);
+ if(savedCfg) applySiteConfig(JSON.parse(savedCfg));
+}catch(_){}
+
 // Initialize UI, Global World Leaderboard & Background
 leaderboardEntries = loadLeaderboard();
 syncLeaderboardUI();
@@ -1952,9 +2570,16 @@ starfield();
 draw();
 fetchGlobalLeaderboard();
 
-// Auto-refresh world leaderboard every 10 seconds while open
+// Auto-open Admin Panel ONLY if secret URL parameter ?admin=1 is used
+try{
+ if(new URLSearchParams(location.search).get("admin") === "1"){
+  openAdminPanel();
+ }
+}catch(_){}
+
+// Auto-refresh world leaderboard & live admin announcements every 10 seconds
 setInterval(() => {
- if(boardOpen && document.visibilityState === "visible"){
+ if(document.visibilityState === "visible"){
   fetchGlobalLeaderboard();
  }
 }, 10000);

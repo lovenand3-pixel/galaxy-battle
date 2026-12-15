@@ -2,7 +2,15 @@ import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "galaxy-battle-leaderboard";
 const BLOB_KEY = "top-scores";
+const CONFIG_KEY = "site-config";
 const MAX_ENTRIES = 50;
+
+const DEFAULT_CONFIG = {
+  gameTitle: "GALAXY BATTLE",
+  welcomeText: "Survive the cosmic battlefield! 6 Enemies + 1 Boss Every Level",
+  announcement: "",
+  updatedAt: 0
+};
 
 const BASE_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -46,9 +54,15 @@ export default async function handler(req, context) {
     const store = getStore({ name: STORE_NAME, consistency: "strong" });
 
     if (req.method === "GET") {
-      const existing = await store.get(BLOB_KEY, { type: "json" });
+      const [existing, rawConfig] = await Promise.all([
+        store.get(BLOB_KEY, { type: "json" }),
+        store.get(CONFIG_KEY, { type: "json" })
+      ]);
       const entries = Array.isArray(existing) ? sortEntries(existing).slice(0, MAX_ENTRIES) : [];
-      return jsonResponse({ entries });
+      const siteConfig = rawConfig && typeof rawConfig === "object"
+        ? { ...DEFAULT_CONFIG, ...rawConfig }
+        : { ...DEFAULT_CONFIG };
+      return jsonResponse({ entries, config: siteConfig });
     }
 
     if (req.method === "POST") {
