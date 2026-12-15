@@ -472,7 +472,7 @@ h1{
 /* LEADERBOARD TABLE */
 .lb-cols{
  display:grid;
- grid-template-columns:28px 1fr 34px 48px 50px;
+ grid-template-columns:42px 1fr 34px 46px 50px;
  gap:4px;
  padding:10px 6px 6px 6px;
  font-size:11px;
@@ -500,7 +500,7 @@ h1{
 }
 .lb-row{
  display:grid;
- grid-template-columns:28px 1fr 34px 48px 50px;
+ grid-template-columns:42px 1fr 34px 46px 50px;
  gap:4px;
  align-items:center;
  padding:8px 6px;
@@ -510,14 +510,28 @@ h1{
  border:1px solid rgba(22,224,255,.14);
  font-size:12.5px;
 }
+.lb-row.rank-1{
+ border-color:rgba(255,204,0,.78);
+ background:linear-gradient(90deg, rgba(255,196,0,.18), rgba(18,32,68,.85));
+ box-shadow:0 0 14px rgba(255,204,0,.18);
+}
 .lb-row.current-player{
  border-color:rgba(0,234,255,.65);
  background:rgba(0,180,255,.16);
 }
+.lb-row.rank-1.current-player{
+ border-color:#ffd54f;
+ background:linear-gradient(90deg, rgba(255,204,0,.24), rgba(0,180,255,.22));
+}
 .lb-rank{
  font-weight:bold;
- text-align:center;
+ text-align:left;
+ font-size:11.5px;
  color:#8be4ff;
+ white-space:nowrap;
+}
+.lb-row.rank-1 .lb-rank{
+ color:#ffe066;
 }
 .lb-player{
  font-weight:bold;
@@ -1252,11 +1266,48 @@ function updateBoardModeBadge(statusText){
  clearBoardBtn.style.display = isGlobalMode ? "none" : "inline-block";
 }
 
+function normalizePlayerName(raw){
+ return String(raw || "Player").replace(/\s+/g, " ").trim().slice(0, 16) || "Player";
+}
+
+function dedupeAndSortEntries(list){
+ const byPlayer = new Map();
+ for(const item of (Array.isArray(list) ? list : [])){
+  if(!item || typeof item !== "object") continue;
+  const name = normalizePlayerName(item.name);
+  const key = name.toLowerCase();
+  const clean = {
+   name,
+   score: Math.max(0, Math.floor(Number(item.score) || 0)),
+   level: Math.max(1, Math.floor(Number(item.level) || 1)),
+   damage: Math.max(0, Math.floor(Number(item.damage) || 0)),
+   countryCode: item.countryCode || null,
+   updatedAt: Number(item.updatedAt) || 0
+  };
+  const prev = byPlayer.get(key);
+  const better = (
+   !prev ||
+   clean.score > prev.score ||
+   (clean.score === prev.score && clean.level > prev.level) ||
+   (clean.score === prev.score && clean.level === prev.level && clean.damage > prev.damage)
+  );
+  if(better){
+   byPlayer.set(key, {
+    ...clean,
+    countryCode: clean.countryCode || (prev && prev.countryCode) || null
+   });
+  }
+ }
+ return Array.from(byPlayer.values())
+  .sort((a, b) => (b.score - a.score) || (b.level - a.level) || (b.damage - a.damage))
+  .slice(0, 50);
+}
+
 function mergeScoreLocally(name, runScore, runLevel, runDamage){
- const cleanName = (name || "Player").trim().slice(0, 16) || "Player";
- const entries = [...leaderboardEntries];
+ const cleanName = normalizePlayerName(name);
+ const entries = dedupeAndSortEntries(leaderboardEntries);
  const key = cleanName.toLowerCase();
- const existingIdx = entries.findIndex(item => item.name.toLowerCase() === key);
+ const existingIdx = entries.findIndex(item => normalizePlayerName(item.name).toLowerCase() === key);
  let isNewBest = false;
 
  if(existingIdx >= 0){
@@ -1272,6 +1323,7 @@ function mergeScoreLocally(name, runScore, runLevel, runDamage){
     score: runScore,
     level: runLevel,
     damage: runDamage,
+    countryCode: prev.countryCode || null,
     updatedAt: Date.now()
    };
    isNewBest = true;
@@ -1282,16 +1334,16 @@ function mergeScoreLocally(name, runScore, runLevel, runDamage){
    score: runScore,
    level: runLevel,
    damage: runDamage,
+   countryCode: null,
    updatedAt: Date.now()
   });
   isNewBest = runScore > 0 || runDamage > 0;
  }
 
- entries.sort((a, b) => (b.score - a.score) || (b.level - a.level) || (b.damage - a.damage));
- leaderboardEntries = entries.slice(0, 50);
+ leaderboardEntries = dedupeAndSortEntries(entries);
  saveLeaderboard(leaderboardEntries);
  renderLeaderboard();
- const rankIdx = leaderboardEntries.findIndex(item => item.name.toLowerCase() === key);
+ const rankIdx = leaderboardEntries.findIndex(item => normalizePlayerName(item.name).toLowerCase() === key);
  return { isNewBest, rank: rankIdx >= 0 ? rankIdx + 1 : null };
 }
 
@@ -1397,8 +1449,16 @@ function countryFlag(code){
  ) + " ";
 }
 
+function formatOrdinalRank(idx){
+ if(idx === 0) return "🥇1st";
+ if(idx === 1) return "🥈2nd";
+ if(idx === 2) return "🥉3rd";
+ return (idx + 1) + "th";
+}
+
 function renderLeaderboard(){
- const entries = leaderboardEntries;
+ const entries = dedupeAndSortEntries(leaderboardEntries);
+ leaderboardEntries = entries;
  if(isGlobalMode){
   lbCountEl.textContent = entries.length === 1 ? "🌍 1 Pilot Worldwide" : "🌍 " + entries.length + " Pilots Worldwide";
  } else {
@@ -1411,13 +1471,16 @@ function renderLeaderboard(){
   return;
  }
 
- const activeLower = (currentPlayerName || "Player").trim().toLowerCase();
+ const activeLower = normalizePlayerName(currentPlayerName).toLowerCase();
  lbListEl.innerHTML = entries.map((item, idx) => {
-  const rank = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : (idx + 1);
-  const isCurrent = item.name.toLowerCase() === activeLower;
+  const rank = formatOrdinalRank(idx);
+  const isCurrent = normalizePlayerName(item.name).toLowerCase() === activeLower;
   const flag = countryFlag(item.countryCode);
+  const classes = ["lb-row"];
+  if(idx === 0) classes.push("rank-1");
+  if(isCurrent) classes.push("current-player");
   return `
-   <div class="lb-row${isCurrent ? " current-player" : ""}">
+   <div class="${classes.join(" ")}">
     <span class="lb-rank">${rank}</span>
     <span class="lb-player" title="${escapeHtml(item.name)}">${flag}${escapeHtml(item.name)}</span>
     <span class="lb-num">${item.level}</span>

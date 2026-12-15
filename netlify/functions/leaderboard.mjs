@@ -39,14 +39,49 @@ function sanitizeInt(val, min, max) {
   return Math.max(min, Math.min(max, num));
 }
 
-function sortEntries(entries) {
-  return entries.sort(
-    (a, b) =>
-      (b.score - a.score) ||
-      (b.level - a.level) ||
-      (b.damage - a.damage) ||
-      ((a.updatedAt || 0) - (b.updatedAt || 0))
+function normalizeKey(raw) {
+  return sanitizeName(raw).toLowerCase();
+}
+
+function isBetterRecord(next, prev) {
+  return (
+    next.score > prev.score ||
+    (next.score === prev.score && next.level > prev.level) ||
+    (next.score === prev.score && next.level === prev.level && next.damage > prev.damage)
   );
+}
+
+function dedupeAndSortEntries(entries) {
+  const byPlayer = new Map();
+  for (const rawItem of entries) {
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const name = sanitizeName(rawItem.name);
+    const key = name.toLowerCase();
+    const cleanItem = {
+      name,
+      score: sanitizeInt(rawItem.score, 0, 10000000),
+      level: sanitizeInt(rawItem.level, 1, 10000),
+      damage: sanitizeInt(rawItem.damage, 0, 50000000),
+      countryCode: rawItem.countryCode || null,
+      updatedAt: Number(rawItem.updatedAt) || 0
+    };
+    const prev = byPlayer.get(key);
+    if (!prev || isBetterRecord(cleanItem, prev)) {
+      byPlayer.set(key, {
+        ...cleanItem,
+        countryCode: cleanItem.countryCode || prev?.countryCode || null
+      });
+    }
+  }
+  return Array.from(byPlayer.values())
+    .sort(
+      (a, b) =>
+        (b.score - a.score) ||
+        (b.level - a.level) ||
+        (b.damage - a.damage) ||
+        ((a.updatedAt || 0) - (b.updatedAt || 0))
+    )
+    .slice(0, MAX_ENTRIES);
 }
 
 export default async function handler(req, context) {
@@ -58,7 +93,7 @@ export default async function handler(req, context) {
         store.get(BLOB_KEY, { type: "json" }),
         store.get(CONFIG_KEY, { type: "json" })
       ]);
-      const entries = Array.isArray(existing) ? sortEntries(existing).slice(0, MAX_ENTRIES) : [];
+      const entries = Array.isArray(existing) ? dedupeAndSortEntries(existing) : [];
       const siteConfig = rawConfig && typeof rawConfig === "object"
         ? { ...DEFAULT_CONFIG, ...rawConfig }
         : { ...DEFAULT_CONFIG };
@@ -78,7 +113,7 @@ export default async function handler(req, context) {
       const level = sanitizeInt(body.level, 1, 10000);
       const damage = sanitizeInt(body.damage, 0, 50000000);
       const countryCode = context?.geo?.country?.code || null;
-      const keyLower = name.toLowerCase();
+      const keyLower = normalizeKey(name);
 
       let latestSorted = [];
       let finalIsNewBest = false;
@@ -89,22 +124,18 @@ export default async function handler(req, context) {
           type: "json",
           consistency: "strong"
         });
-        const entries = current && Array.isArray(current.data) ? [...current.data] : [];
-        const existingIdx = entries.findIndex(
-          (item) => typeof item?.name === "string" && item.name.toLowerCase() === keyLower
-        );
+        const rawEntries = current && Array.isArray(current.data) ? current.data : [];
+        const entries = dedupeAndSortEntries(rawEntries);
+        const hadDuplicates = entries.length !== rawEntries.length;
+        const existingIdx = entries.findIndex((item) => normalizeKey(item.name) === keyLower);
 
         let isNewBest = false;
-        let changed = false;
+        let changed = hadDuplicates;
 
         if (existingIdx >= 0) {
           const prev = entries[existingIdx];
-          const improved =
-            score > prev.score ||
-            (score === prev.score && level > prev.level) ||
-            (score === prev.score && level === prev.level && damage > prev.damage);
-
-          if (improved) {
+          const candidate = { name, score, level, damage };
+          if (isBetterRecord(candidate, prev)) {
             entries[existingIdx] = {
               name,
               score,
@@ -129,8 +160,8 @@ export default async function handler(req, context) {
           changed = true;
         }
 
-        const sorted = sortEntries(entries).slice(0, MAX_ENTRIES);
-        const rankIdx = sorted.findIndex((item) => item.name.toLowerCase() === keyLower);
+        const sorted = dedupeAndSortEntries(entries);
+        const rankIdx = sorted.findIndex((item) => normalizeKey(item.name) === keyLower);
         const rank = rankIdx >= 0 ? rankIdx + 1 : null;
 
         latestSorted = sorted;

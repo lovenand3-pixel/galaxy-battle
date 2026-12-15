@@ -52,14 +52,42 @@ function sanitizeCountry(raw) {
   return cleaned.length === 2 ? cleaned : null;
 }
 
-function sortEntries(entries) {
-  return entries.sort(
-    (a, b) =>
-      (b.score - a.score) ||
-      (b.level - a.level) ||
-      (b.damage - a.damage) ||
-      ((a.updatedAt || 0) - (b.updatedAt || 0))
-  );
+function dedupeAndSortEntries(entries) {
+  const byPlayer = new Map();
+  for (const rawItem of entries) {
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const name = sanitizeText(rawItem.name, 16, "Player");
+    const key = name.toLowerCase();
+    const cleanItem = {
+      name,
+      score: sanitizeInt(rawItem.score, 0, 10000000),
+      level: sanitizeInt(rawItem.level, 1, 10000),
+      damage: sanitizeInt(rawItem.damage, 0, 50000000),
+      countryCode: rawItem.countryCode || null,
+      updatedAt: Number(rawItem.updatedAt) || 0
+    };
+    const prev = byPlayer.get(key);
+    const better =
+      !prev ||
+      cleanItem.score > prev.score ||
+      (cleanItem.score === prev.score && cleanItem.level > prev.level) ||
+      (cleanItem.score === prev.score && cleanItem.level === prev.level && cleanItem.damage > prev.damage);
+    if (better) {
+      byPlayer.set(key, {
+        ...cleanItem,
+        countryCode: cleanItem.countryCode || prev?.countryCode || null
+      });
+    }
+  }
+  return Array.from(byPlayer.values())
+    .sort(
+      (a, b) =>
+        (b.score - a.score) ||
+        (b.level - a.level) ||
+        (b.damage - a.damage) ||
+        ((a.updatedAt || 0) - (b.updatedAt || 0))
+    )
+    .slice(0, MAX_ENTRIES);
 }
 
 async function readState(store) {
@@ -67,7 +95,7 @@ async function readState(store) {
     store.get(SCORES_KEY, { type: "json" }),
     store.get(CONFIG_KEY, { type: "json" })
   ]);
-  const entries = Array.isArray(rawScores) ? sortEntries(rawScores).slice(0, MAX_ENTRIES) : [];
+  const entries = Array.isArray(rawScores) ? dedupeAndSortEntries(rawScores) : [];
   const siteConfig = rawConfig && typeof rawConfig === "object"
     ? { ...DEFAULT_CONFIG, ...rawConfig }
     : { ...DEFAULT_CONFIG };
@@ -154,7 +182,7 @@ export default async function handler(req) {
         entries.push(record);
       }
 
-      const sorted = sortEntries(entries).slice(0, MAX_ENTRIES);
+      const sorted = dedupeAndSortEntries(entries);
       await store.setJSON(SCORES_KEY, sorted);
       return jsonResponse({ ok: true, entries: sorted, config: siteConfig });
     }
