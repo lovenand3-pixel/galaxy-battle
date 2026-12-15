@@ -1049,6 +1049,15 @@ async function submitGlobalScore(name, runScore, runLevel, runDamage, onResult){
  if(onResult) onResult(localRes);
 }
 
+function countryFlag(code){
+ if(!code || typeof code !== "string" || code.length !== 2) return "";
+ const upper = code.toUpperCase();
+ return String.fromCodePoint(
+  0x1F1E6 + upper.charCodeAt(0) - 65,
+  0x1F1E6 + upper.charCodeAt(1) - 65
+ ) + " ";
+}
+
 function renderLeaderboard(){
  const entries = leaderboardEntries;
  if(isGlobalMode){
@@ -1067,10 +1076,11 @@ function renderLeaderboard(){
  lbListEl.innerHTML = entries.map((item, idx) => {
   const rank = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : (idx + 1);
   const isCurrent = item.name.toLowerCase() === activeLower;
+  const flag = countryFlag(item.countryCode);
   return `
    <div class="lb-row${isCurrent ? " current-player" : ""}">
     <span class="lb-rank">${rank}</span>
-    <span class="lb-player" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+    <span class="lb-player" title="${escapeHtml(item.name)}">${flag}${escapeHtml(item.name)}</span>
     <span class="lb-num">${item.level}</span>
     <span class="lb-num">${item.damage}</span>
     <span class="lb-score">${item.score}</span>
@@ -1942,12 +1952,12 @@ starfield();
 draw();
 fetchGlobalLeaderboard();
 
-// Auto-refresh world leaderboard every 20 seconds while open
+// Auto-refresh world leaderboard every 10 seconds while open
 setInterval(() => {
  if(boardOpen && document.visibilityState === "visible"){
   fetchGlobalLeaderboard();
  }
-}, 20000);
+}, 10000);
 </script>
 </body>
 </html>

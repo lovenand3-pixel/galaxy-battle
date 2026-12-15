@@ -6,10 +6,7 @@ const MAX_ENTRIES = 50;
 
 const BASE_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "no-store, no-cache, must-revalidate",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
+  "Cache-Control": "no-store, no-cache, must-revalidate"
 };
 
 function jsonResponse(data, status = 200) {
@@ -44,11 +41,7 @@ function sortEntries(entries) {
   );
 }
 
-export default async function handler(req) {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: BASE_HEADERS });
-  }
-
+export default async function handler(req, context) {
   try {
     const store = getStore({ name: STORE_NAME, consistency: "strong" });
 
@@ -70,10 +63,14 @@ export default async function handler(req) {
       const score = sanitizeInt(body.score, 0, 10000000);
       const level = sanitizeInt(body.level, 1, 10000);
       const damage = sanitizeInt(body.damage, 0, 50000000);
+      const countryCode = context?.geo?.country?.code || null;
       const keyLower = name.toLowerCase();
 
-      // Optimistic concurrency retry loop to safely handle simultaneous players worldwide
-      for (let attempt = 0; attempt < 4; attempt++) {
+      let latestSorted = [];
+      let finalIsNewBest = false;
+      let finalRank = null;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
         const current = await store.getWithMetadata(BLOB_KEY, {
           type: "json",
           consistency: "strong"
@@ -99,6 +96,7 @@ export default async function handler(req) {
               score,
               level,
               damage,
+              countryCode: countryCode || prev.countryCode || null,
               updatedAt: Date.now()
             };
             isNewBest = true;
@@ -110,6 +108,7 @@ export default async function handler(req) {
             score,
             level,
             damage,
+            countryCode,
             updatedAt: Date.now()
           });
           isNewBest = score > 0 || damage > 0;
@@ -119,6 +118,10 @@ export default async function handler(req) {
         const sorted = sortEntries(entries).slice(0, MAX_ENTRIES);
         const rankIdx = sorted.findIndex((item) => item.name.toLowerCase() === keyLower);
         const rank = rankIdx >= 0 ? rankIdx + 1 : null;
+
+        latestSorted = sorted;
+        finalIsNewBest = isNewBest;
+        finalRank = rank;
 
         if (!changed) {
           return jsonResponse({ entries: sorted, isNewBest: false, rank });
@@ -134,10 +137,9 @@ export default async function handler(req) {
         }
       }
 
-      // Final fallback read if high concurrency exhausted retries
-      const latest = await store.get(BLOB_KEY, { type: "json" });
-      const entries = Array.isArray(latest) ? sortEntries(latest).slice(0, MAX_ENTRIES) : [];
-      return jsonResponse({ entries, isNewBest: false, rank: null });
+      // Final unconditional save if concurrent writes conflicted all 3 times
+      await store.setJSON(BLOB_KEY, latestSorted);
+      return jsonResponse({ entries: latestSorted, isNewBest: finalIsNewBest, rank: finalRank });
     }
 
     return jsonResponse({ error: "Method Not Allowed" }, 405);
@@ -150,5 +152,6 @@ export default async function handler(req) {
 }
 
 export const config = {
-  path: "/api/leaderboard"
+  path: "/api/leaderboard",
+  method: ["GET", "POST"]
 };
