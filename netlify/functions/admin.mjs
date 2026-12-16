@@ -1,9 +1,10 @@
 import { getStore } from "@netlify/blobs";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 const STORE_NAME = "galaxy-battle-leaderboard";
 const SCORES_KEY = "top-scores-v3";
 const CONFIG_KEY = "site-config";
+const AUTH_KEY = "admin-auth";
 const MAX_ENTRIES = 50;
 
 const DEFAULT_CONFIG = {
@@ -25,11 +26,21 @@ function jsonResponse(data, status = 200) {
   });
 }
 
-function safeCompare(a, b) {
+function safeCompareText(a, b) {
   const bufA = Buffer.from(String(a || ""), "utf8");
   const bufB = Buffer.from(String(b || ""), "utf8");
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
+}
+
+function hashPassword(password, saltHex) {
+  return scryptSync(String(password), String(saltHex), 32).toString("hex");
+}
+
+function verifyHashedPassword(password, authRecord) {
+  if (!authRecord || !authRecord.salt || !authRecord.hash) return false;
+  const derived = hashPassword(password, authRecord.salt);
+  return safeCompareText(derived, authRecord.hash);
 }
 
 function sanitizeText(raw, maxLen, fallback = "") {
@@ -103,24 +114,24 @@ async function readState(store) {
 }
 
 export default async function handler(req) {
+  const store = getStore({ name: STORE_NAME, consistency: "strong" });
+  const envPassword = Netlify.env.get("ADMIN_PASSWORD") || "";
+
+  // GET /api/admin -> tells the UI whether an owner password is already set
+  if (req.method === "GET") {
+    try {
+      if (envPassword) {
+        return jsonResponse({ configured: true });
+      }
+      const authRecord = await store.get(AUTH_KEY, { type: "json" });
+      return jsonResponse({ configured: Boolean(authRecord && authRecord.hash) });
+    } catch (err) {
+      return jsonResponse({ error: "Admin status error", details: err?.message || String(err) }, 500);
+    }
+  }
+
   if (req.method !== "POST") {
     return jsonResponse({ error: "Method Not Allowed" }, 405);
-  }
-
-  const configuredPassword = Netlify.env.get("ADMIN_PASSWORD");
-  if (!configuredPassword) {
-    return jsonResponse(
-      {
-        error: "ADMIN_PASSWORD is not set in Netlify Environment Variables yet.",
-        setupRequired: true
-      },
-      503
-    );
-  }
-
-  const suppliedPassword = req.headers.get("x-admin-password") || "";
-  if (!suppliedPassword || !safeCompare(suppliedPassword, configuredPassword)) {
-    return jsonResponse({ error: "Wrong admin password." }, 401);
   }
 
   let body;
@@ -131,12 +142,67 @@ export default async function handler(req) {
   }
 
   try {
-    const store = getStore({ name: STORE_NAME, consistency: "strong" });
     const action = String(body.action || "");
+
+    // One-time secure first-setup password creation (only works when no password exists yet)
+    if (action === "setup") {
+      if (envPassword) {
+        return jsonResponse({ error: "Admin password is already configured." }, 409);
+      }
+      const newPass = String(body.password || "");
+      if (newPass.length < 6 || newPass.length > 64) {
+        return jsonResponse({ error: "Password must be 6 to 64 characters long." }, 400);
+      }
+      const salt = randomBytes(16).toString("hex");
+      const hash = hashPassword(newPass, salt);
+      const writeRes = await store.setJSON(
+        AUTH_KEY,
+        { salt, hash, createdAt: Date.now() },
+        { onlyIfNew: true }
+      );
+      if (writeRes && writeRes.modified === false) {
+        return jsonResponse({ error: "Admin password was already set. Please log in." }, 409);
+      }
+      const { entries, siteConfig } = await readState(store);
+      return jsonResponse({ ok: true, entries, config: siteConfig });
+    }
+
+    // Verify owner password (supports Netlify env var OR saved salted hash)
+    const suppliedPassword = req.headers.get("x-admin-password") || "";
+    const authRecord = envPassword ? null : await store.get(AUTH_KEY, { type: "json" });
+
+    if (!envPassword && (!authRecord || !authRecord.hash)) {
+      return jsonResponse(
+        { error: "No admin password set yet. Create your owner password first.", needsSetup: true },
+        428
+      );
+    }
+
+    const isValid = envPassword
+      ? safeCompareText(suppliedPassword, envPassword)
+      : verifyHashedPassword(suppliedPassword, authRecord);
+
+    if (!suppliedPassword || !isValid) {
+      return jsonResponse({ error: "Wrong admin password." }, 401);
+    }
 
     if (action === "verify") {
       const { entries, siteConfig } = await readState(store);
       return jsonResponse({ ok: true, entries, config: siteConfig });
+    }
+
+    if (action === "changePassword") {
+      if (envPassword) {
+        return jsonResponse({ error: "Password is managed by Netlify ADMIN_PASSWORD env var." }, 400);
+      }
+      const nextPass = String(body.newPassword || "");
+      if (nextPass.length < 6 || nextPass.length > 64) {
+        return jsonResponse({ error: "New password must be 6 to 64 characters long." }, 400);
+      }
+      const salt = randomBytes(16).toString("hex");
+      const hash = hashPassword(nextPass, salt);
+      await store.setJSON(AUTH_KEY, { salt, hash, updatedAt: Date.now() });
+      return jsonResponse({ ok: true });
     }
 
     if (action === "updateConfig") {
@@ -217,5 +283,5 @@ export default async function handler(req) {
 
 export const config = {
   path: "/api/admin",
-  method: ["POST"]
+  method: ["GET", "POST"]
 };

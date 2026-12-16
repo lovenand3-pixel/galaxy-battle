@@ -1052,6 +1052,27 @@ h1{
   </div>
   <div id="adminStatus" class="admin-status"></div>
 
+  <!-- FIRST-TIME OWNER SETUP VIEW -->
+  <div id="adminSetupView" style="display:none;">
+   <div class="admin-section">
+    <h3>✨ First-Time Owner Setup</h3>
+    <p style="font-size:12.5px;color:#bfeaff;margin-bottom:10px;line-height:1.5;">
+     Create your private Admin Password once. After this, only you can unlock the Admin Panel!
+    </p>
+    <div class="admin-field">
+     <label for="adminSetupPass">Create Admin Password (min 6 characters)</label>
+     <input id="adminSetupPass" class="admin-input" type="password" placeholder="e.g. Galaxy#9482" autocomplete="new-password">
+    </div>
+    <div class="admin-field">
+     <label for="adminSetupConfirm">Confirm Password</label>
+     <input id="adminSetupConfirm" class="admin-input" type="password" placeholder="Re-enter your password..." autocomplete="new-password">
+    </div>
+    <div class="admin-btn-row">
+     <button id="adminSetupBtn" class="admin-btn" type="button">Set Password &amp; Unlock</button>
+    </div>
+   </div>
+  </div>
+
   <!-- LOGIN VIEW -->
   <div id="adminLoginView">
    <div class="admin-section">
@@ -2364,6 +2385,10 @@ function endGame(){
 const adminModal = document.getElementById("adminModal");
 const adminCloseBtn = document.getElementById("adminCloseBtn");
 const adminStatusEl = document.getElementById("adminStatus");
+const adminSetupView = document.getElementById("adminSetupView");
+const adminSetupPassInput = document.getElementById("adminSetupPass");
+const adminSetupConfirmInput = document.getElementById("adminSetupConfirm");
+const adminSetupBtn = document.getElementById("adminSetupBtn");
 const adminLoginView = document.getElementById("adminLoginView");
 const adminDashView = document.getElementById("adminDashView");
 const adminPassInput = document.getElementById("adminPassInput");
@@ -2429,11 +2454,21 @@ adminPlayerListEl.addEventListener("click", e => {
 });
 
 function showAdminDashboard(){
+ adminSetupView.style.display = "none";
  adminLoginView.style.display = "none";
  adminDashView.style.display = "block";
  populateAdminFields();
 }
+function showAdminSetup(){
+ adminSetupView.style.display = "block";
+ adminLoginView.style.display = "none";
+ adminDashView.style.display = "none";
+ adminSetupPassInput.value = "";
+ adminSetupConfirmInput.value = "";
+ setTimeout(() => adminSetupPassInput.focus(), 50);
+}
 function showAdminLogin(){
+ adminSetupView.style.display = "none";
  adminLoginView.style.display = "block";
  adminDashView.style.display = "none";
  adminPassInput.value = "";
@@ -2489,8 +2524,10 @@ async function runAdminAction(payload, successMsg){
     try{ sessionStorage.removeItem(ADMIN_SESSION_KEY); }catch(_){}
     showAdminLogin();
     setAdminStatus("❌ Wrong admin password.", "err");
-   } else if(data.setupRequired){
-    setAdminStatus("⚙️ Setup Needed: Go to Netlify Dashboard → Project configuration → Environment variables → Add ADMIN_PASSWORD (scope: Functions), then redeploy!", "err");
+   } else if(res.status === 428 || data.needsSetup){
+    adminPassword = "";
+    showAdminSetup();
+    setAdminStatus("✨ Create your private owner password below!", "ok");
    } else {
     setAdminStatus("❌ " + (data.error || "Request failed (HTTP " + res.status + ")"), "err");
    }
@@ -2516,7 +2553,7 @@ async function runAdminAction(payload, successMsg){
  }
 }
 
-function openAdminPanel(){
+async function openAdminPanel(){
  adminOpen = true;
  keys = {};
  resetTouchInputs();
@@ -2526,12 +2563,45 @@ function openAdminPanel(){
  if(!CAN_USE_API){
   showAdminDashboard();
   setAdminStatus("Local file preview mode (on live Netlify site, password is required).", "ok");
- } else if(adminPassword){
+  return;
+ }
+ if(adminPassword){
   runAdminAction({ action: "verify" }, "");
- } else {
+  return;
+ }
+ setAdminStatus("Checking owner status...", "ok");
+ try{
+  const res = await fetch(ADMIN_API_URL, { cache: "no-store" });
+  const info = await res.json().catch(() => ({}));
+  setAdminStatus("");
+  if(res.ok && info.configured === false){
+   showAdminSetup();
+  } else {
+   showAdminLogin();
+  }
+ }catch(_){
+  setAdminStatus("");
   showAdminLogin();
  }
 }
+
+adminSetupBtn.addEventListener("click", () => {
+ const pass = adminSetupPassInput.value;
+ const confirmPass = adminSetupConfirmInput.value;
+ if(pass.length < 6){
+  setAdminStatus("❌ Password must be at least 6 characters.", "err");
+  return;
+ }
+ if(pass !== confirmPass){
+  setAdminStatus("❌ Both passwords do not match.", "err");
+  return;
+ }
+ adminPassword = pass;
+ runAdminAction({ action: "setup", password: pass }, "Owner password saved! Admin Panel unlocked.");
+});
+adminSetupConfirmInput.addEventListener("keydown", e => {
+ if(e.key === "Enter") adminSetupBtn.click();
+});
 
 function closeAdminPanel(){
  adminOpen = false;
