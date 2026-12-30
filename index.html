@@ -937,7 +937,7 @@ const API_URL = "/api/leaderboard";
 const CAN_USE_API = location.protocol === "http:" || location.protocol === "https:";
 
 // ========================================================
-// SCI-FI ARCADE SOUND ENGINE (WEB AUDIO API — MOBILE & PC)
+// MODERN CINEMATIC SCI-FI SOUND ENGINE (WEB AUDIO API)
 // ========================================================
 const SFX = (() => {
  let ctxAudio = null;
@@ -959,13 +959,21 @@ const SFX = (() => {
   if(!AudioCtx) return null;
   if(!ctxAudio){
    ctxAudio = new AudioCtx();
-   masterGain = ctxAudio.createGain();
-   masterGain.gain.value = 0.42;
-   masterGain.connect(ctxAudio.destination);
+   const compressor = ctxAudio.createDynamicsCompressor();
+   compressor.threshold.value = -16;
+   compressor.knee.value = 18;
+   compressor.ratio.value = 6;
+   compressor.attack.value = 0.004;
+   compressor.release.value = 0.14;
 
-   // Pre-build reusable 0.5s white-noise buffer for explosions
+   masterGain = ctxAudio.createGain();
+   masterGain.gain.value = 0.5;
+   masterGain.connect(compressor);
+   compressor.connect(ctxAudio.destination);
+
+   // Pre-build reusable 0.6s white-noise buffer for explosions & thrusters
    const sampleRate = ctxAudio.sampleRate;
-   noiseBuffer = ctxAudio.createBuffer(1, Math.floor(sampleRate * 0.5), sampleRate);
+   noiseBuffer = ctxAudio.createBuffer(1, Math.floor(sampleRate * 0.6), sampleRate);
    const data = noiseBuffer.getChannelData(0);
    for(let i = 0; i < data.length; i++){
     data[i] = Math.random() * 2 - 1;
@@ -981,42 +989,49 @@ const SFX = (() => {
   ensureContext();
  }
 
- function playTone(type, freqStart, freqEnd, duration, gainVal, delay = 0){
+ function playFilteredTone(type, freqStart, freqEnd, duration, gainVal, filterFreq = 4000, delay = 0){
   const ac = ensureContext();
   if(!ac) return;
   const t0 = ac.currentTime + delay;
   const osc = ac.createOscillator();
+  const filter = ac.createBiquadFilter();
   const gain = ac.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(Math.max(20, freqStart), t0);
   osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(filterFreq, t0);
+  filter.Q.value = 1.6;
   gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.008);
+  gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.006);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-  osc.connect(gain);
+  osc.connect(filter);
+  filter.connect(gain);
   gain.connect(masterGain);
   osc.start(t0);
-  osc.stop(t0 + duration + 0.02);
+  osc.stop(t0 + duration + 0.025);
  }
 
- function playNoise(duration, filterFreq, gainVal, delay = 0){
+ function playNoise(duration, filterType, freqStart, freqEnd, gainVal, delay = 0){
   const ac = ensureContext();
   if(!ac || !noiseBuffer) return;
   const t0 = ac.currentTime + delay;
   const src = ac.createBufferSource();
   src.buffer = noiseBuffer;
   const filter = ac.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(filterFreq, t0);
-  filter.frequency.exponentialRampToValueAtTime(140, t0 + duration);
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(Math.max(40, freqStart), t0);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+  filter.Q.value = filterType === "bandpass" ? 2.2 : 1.0;
   const gain = ac.createGain();
-  gain.gain.setValueAtTime(gainVal, t0);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.006);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   src.connect(filter);
   filter.connect(gain);
   gain.connect(masterGain);
   src.start(t0);
-  src.stop(t0 + duration + 0.02);
+  src.stop(t0 + duration + 0.025);
  }
 
  return {
@@ -1026,61 +1041,88 @@ const SFX = (() => {
    try{ localStorage.setItem(SOUND_STORAGE_KEY, enabled ? "on" : "off"); }catch(_){}
    if(enabled){
     ensureContext();
-    playTone("triangle", 520, 820, 0.09, 0.22);
+    playFilteredTone("sine", 587.33, 880, 0.11, 0.24, 3200);
    }
    return enabled;
   },
   unlock,
   start(){
-   playTone("triangle", 260, 520, 0.14, 0.28, 0);
-   playTone("triangle", 420, 840, 0.18, 0.28, 0.09);
+   // Sleek hyperdrive launch chime
+   playFilteredTone("sine", 220, 660, 0.22, 0.26, 2600, 0);
+   playFilteredTone("triangle", 440, 880, 0.24, 0.22, 3400, 0.08);
+   playNoise(0.2, "bandpass", 600, 2600, 0.14, 0.04);
   },
   shoot(){
+   // Crisp modern plasma bolt with subtle natural pitch variation
    const now = performance.now();
-   if(now - lastShootAt < 75) return;
+   if(now - lastShootAt < 72) return;
    lastShootAt = now;
-   playTone("square", 860, 260, 0.075, 0.11);
+   const jitter = 0.94 + Math.random() * 0.12;
+   playFilteredTone("triangle", 1280 * jitter, 310 * jitter, 0.072, 0.16, 2800);
+   playFilteredTone("sine", 1950 * jitter, 680 * jitter, 0.045, 0.09, 4200);
   },
   enemyExplode(){
-   playNoise(0.22, 1300, 0.32);
-   playTone("sawtooth", 170, 42, 0.22, 0.26);
+   // Deep punchy sub thump + crisp debris crackle
+   playFilteredTone("sine", 145, 32, 0.26, 0.42, 600);
+   playNoise(0.24, "lowpass", 2200, 180, 0.34);
+   playNoise(0.11, "bandpass", 1400, 420, 0.2, 0.02);
   },
   bossHit(){
+   // Heavy armor metallic impact
    const now = performance.now();
    if(now - lastBossHitAt < 65) return;
    lastBossHitAt = now;
-   playTone("triangle", 320, 120, 0.065, 0.18);
+   const jitter = 0.92 + Math.random() * 0.16;
+   playFilteredTone("triangle", 520 * jitter, 140 * jitter, 0.075, 0.22, 1800);
+   playNoise(0.055, "bandpass", 1600, 500, 0.16);
   },
   bossSpawn(){
-   playTone("sawtooth", 220, 330, 0.22, 0.25, 0);
-   playTone("sawtooth", 330, 190, 0.24, 0.25, 0.22);
-   playTone("sawtooth", 220, 360, 0.26, 0.28, 0.46);
+   // Cinematic deep war-horn + sci-fi alert
+   playFilteredTone("sawtooth", 110, 82.4, 0.55, 0.34, 480, 0);
+   playFilteredTone("triangle", 220, 164.8, 0.55, 0.22, 900, 0);
+   playFilteredTone("sine", 580, 390, 0.24, 0.18, 2200, 0.12);
+   playFilteredTone("sine", 580, 390, 0.24, 0.18, 2200, 0.42);
   },
   bossExplode(){
-   playNoise(0.5, 1800, 0.45, 0);
-   playTone("sawtooth", 160, 32, 0.48, 0.38, 0);
-   playNoise(0.35, 900, 0.35, 0.16);
+   // 3-stage mega shockwave explosion
+   playFilteredTone("sine", 130, 26, 0.55, 0.5, 420, 0);
+   playNoise(0.55, "lowpass", 2400, 120, 0.46, 0);
+   playNoise(0.32, "bandpass", 1900, 320, 0.34, 0.12);
+   playFilteredTone("sine", 100, 24, 0.45, 0.42, 350, 0.22);
   },
   levelUp(){
-   const notes = [523.25, 659.25, 783.99, 1046.5];
-   notes.forEach((f, i) => playTone("triangle", f, f * 1.02, 0.16, 0.24, i * 0.09));
+   // Shimmering futuristic victory chord arpeggio (D major)
+   const notes = [587.33, 739.99, 880.0, 1174.66];
+   notes.forEach((f, i) => {
+    playFilteredTone("sine", f, f * 1.01, 0.24, 0.22, 3800, i * 0.085);
+    playFilteredTone("triangle", f * 2, f * 2.01, 0.14, 0.08, 4500, i * 0.085);
+   });
   },
   playerHit(){
-   playNoise(0.16, 950, 0.32);
-   playTone("sawtooth", 240, 75, 0.18, 0.3);
+   // Sci-fi energy shield impact zap
+   playFilteredTone("sine", 340, 95, 0.19, 0.34, 1200, 0);
+   playFilteredTone("sawtooth", 190, 62, 0.16, 0.2, 700, 0.01);
+   playNoise(0.14, "bandpass", 1800, 360, 0.24, 0);
   },
   bossShoot(){
-   playTone("sine", 420, 180, 0.12, 0.14);
+   // Deep resonant plasma cannon shot
+   playFilteredTone("sine", 360, 92, 0.16, 0.2, 1100);
+   playFilteredTone("triangle", 180, 64, 0.14, 0.12, 650);
   },
   boost(){
+   // Smooth turbine whoosh
    const now = performance.now();
-   if(now - lastBoostAt < 180) return;
+   if(now - lastBoostAt < 170) return;
    lastBoostAt = now;
-   playNoise(0.14, 480, 0.09);
+   playNoise(0.16, "bandpass", 520, 1250, 0.11);
   },
   gameOver(){
-   const notes = [392.0, 329.63, 261.63, 196.0];
-   notes.forEach((f, i) => playTone("sawtooth", f, f * 0.94, 0.24, 0.22, i * 0.14));
+   // Cinematic power-down synth sweep
+   const notes = [440.0, 392.0, 329.63, 220.0];
+   notes.forEach((f, i) => {
+    playFilteredTone("triangle", f, f * 0.92, 0.3, 0.22, 1400, i * 0.15);
+   });
+   playFilteredTone("sine", 140, 42, 0.65, 0.28, 350, 0.25);
   },
   getAudioContext(){
    const wasEnabled = enabled;
