@@ -123,6 +123,22 @@ canvas{
  color:#e0fcff;
  box-shadow:0 0 10px rgba(0,229,255,.35);
 }
+.hud-btn.pause-btn{
+ border-color:rgba(255,204,0,.75);
+ background:rgba(70,45,6,.85);
+ color:#ffe680;
+ box-shadow:0 0 12px rgba(255,196,0,.25);
+}
+.hud-btn.pause-btn.active{
+ border-color:#00ffa6;
+ background:rgba(0,180,120,.3);
+ color:#a8ffdf;
+ box-shadow:0 0 14px rgba(0,255,166,.4);
+}
+.hud-btn.pause-btn:disabled{
+ opacity:0.45;
+ cursor:default;
+}
 .hud-btn:active{
  transform:scale(0.95);
 }
@@ -755,7 +771,7 @@ h1{
 
   <div id="ui">
    <div class="hud-left">
-    <button id="pauseBtn" class="hud-btn" type="button" title="Pause / Resume (P)" style="display:none;">⏸ Pause</button>
+    <button id="pauseBtn" class="hud-btn pause-btn" type="button" title="Pause / Resume (P)" disabled>⏸ Pause</button>
     <div>🚀 GALAXY BATTLE</div>
    </div>
    <div class="hud-right">
@@ -1643,7 +1659,7 @@ function updateAutoBtnUI(){
 updateAutoBtnUI();
 
 function syncPauseUI(){
- pauseBtn.style.display = running ? "inline-block" : "none";
+ pauseBtn.disabled = !running;
  pauseBtn.textContent = paused ? "▶ Resume" : "⏸ Pause";
  pauseBtn.classList.toggle("active", paused);
  pauseOverlay.classList.toggle("visible", running && paused);
