@@ -736,6 +736,7 @@ h1{
    <div>🚀 GALAXY BATTLE</div>
    <div class="hud-right">
     <div id="stats">Score: 0 | HP: 100 | Level: 1 | DMG: 0</div>
+    <button id="toggleSoundBtn" class="hud-btn active" type="button" title="Toggle Sound Effects">🔊 SFX: ON</button>
     <button id="toggleTouchBtn" class="hud-btn" type="button" title="Toggle On-Screen Controls">🎮 Pad</button>
     <button id="toggleBoardBtn" class="hud-btn" type="button" title="Toggle Leaderboard">🏆 Board</button>
    </div>
@@ -846,6 +847,7 @@ const bossFill = document.getElementById("bossFill");
 const bossNameEl = document.getElementById("bossName");
 const statsEl = document.getElementById("stats");
 const touchControls = document.getElementById("touchControls");
+const toggleSoundBtn = document.getElementById("toggleSoundBtn");
 const toggleTouchBtn = document.getElementById("toggleTouchBtn");
 const toggleBoardBtn = document.getElementById("toggleBoardBtn");
 const closeBoardBtn = document.getElementById("closeBoardBtn");
@@ -873,8 +875,174 @@ try{
  localStorage.removeItem("galaxy_battle_leaderboard_v2");
 }catch(_){}
 const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
+const SOUND_STORAGE_KEY = "galaxy_battle_sound_v1";
 const API_URL = "/api/leaderboard";
 const CAN_USE_API = location.protocol === "http:" || location.protocol === "https:";
+
+// ========================================================
+// SCI-FI ARCADE SOUND ENGINE (WEB AUDIO API — MOBILE & PC)
+// ========================================================
+const SFX = (() => {
+ let ctxAudio = null;
+ let masterGain = null;
+ let noiseBuffer = null;
+ let enabled = true;
+ try{
+  const saved = localStorage.getItem(SOUND_STORAGE_KEY);
+  if(saved === "off") enabled = false;
+ }catch(_){}
+
+ let lastShootAt = 0;
+ let lastBossHitAt = 0;
+ let lastBoostAt = 0;
+
+ function ensureContext(){
+  if(!enabled) return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if(!AudioCtx) return null;
+  if(!ctxAudio){
+   ctxAudio = new AudioCtx();
+   masterGain = ctxAudio.createGain();
+   masterGain.gain.value = 0.42;
+   masterGain.connect(ctxAudio.destination);
+
+   // Pre-build reusable 0.5s white-noise buffer for explosions
+   const sampleRate = ctxAudio.sampleRate;
+   noiseBuffer = ctxAudio.createBuffer(1, Math.floor(sampleRate * 0.5), sampleRate);
+   const data = noiseBuffer.getChannelData(0);
+   for(let i = 0; i < data.length; i++){
+    data[i] = Math.random() * 2 - 1;
+   }
+  }
+  if(ctxAudio.state === "suspended"){
+   ctxAudio.resume().catch(() => {});
+  }
+  return ctxAudio;
+ }
+
+ function unlock(){
+  ensureContext();
+ }
+
+ function playTone(type, freqStart, freqEnd, duration, gainVal, delay = 0){
+  const ac = ensureContext();
+  if(!ac) return;
+  const t0 = ac.currentTime + delay;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(20, freqStart), t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+ }
+
+ function playNoise(duration, filterFreq, gainVal, delay = 0){
+  const ac = ensureContext();
+  if(!ac || !noiseBuffer) return;
+  const t0 = ac.currentTime + delay;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer;
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(filterFreq, t0);
+  filter.frequency.exponentialRampToValueAtTime(140, t0 + duration);
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(gainVal, t0);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  src.start(t0);
+  src.stop(t0 + duration + 0.02);
+ }
+
+ return {
+  isEnabled(){ return enabled; },
+  toggle(){
+   enabled = !enabled;
+   try{ localStorage.setItem(SOUND_STORAGE_KEY, enabled ? "on" : "off"); }catch(_){}
+   if(enabled){
+    ensureContext();
+    playTone("triangle", 520, 820, 0.09, 0.22);
+   }
+   return enabled;
+  },
+  unlock,
+  start(){
+   playTone("triangle", 260, 520, 0.14, 0.28, 0);
+   playTone("triangle", 420, 840, 0.18, 0.28, 0.09);
+  },
+  shoot(){
+   const now = performance.now();
+   if(now - lastShootAt < 75) return;
+   lastShootAt = now;
+   playTone("square", 860, 260, 0.075, 0.11);
+  },
+  enemyExplode(){
+   playNoise(0.22, 1300, 0.32);
+   playTone("sawtooth", 170, 42, 0.22, 0.26);
+  },
+  bossHit(){
+   const now = performance.now();
+   if(now - lastBossHitAt < 65) return;
+   lastBossHitAt = now;
+   playTone("triangle", 320, 120, 0.065, 0.18);
+  },
+  bossSpawn(){
+   playTone("sawtooth", 220, 330, 0.22, 0.25, 0);
+   playTone("sawtooth", 330, 190, 0.24, 0.25, 0.22);
+   playTone("sawtooth", 220, 360, 0.26, 0.28, 0.46);
+  },
+  bossExplode(){
+   playNoise(0.5, 1800, 0.45, 0);
+   playTone("sawtooth", 160, 32, 0.48, 0.38, 0);
+   playNoise(0.35, 900, 0.35, 0.16);
+  },
+  levelUp(){
+   const notes = [523.25, 659.25, 783.99, 1046.5];
+   notes.forEach((f, i) => playTone("triangle", f, f * 1.02, 0.16, 0.24, i * 0.09));
+  },
+  playerHit(){
+   playNoise(0.16, 950, 0.32);
+   playTone("sawtooth", 240, 75, 0.18, 0.3);
+  },
+  bossShoot(){
+   playTone("sine", 420, 180, 0.12, 0.14);
+  },
+  boost(){
+   const now = performance.now();
+   if(now - lastBoostAt < 180) return;
+   lastBoostAt = now;
+   playNoise(0.14, 480, 0.09);
+  },
+  gameOver(){
+   const notes = [392.0, 329.63, 261.63, 196.0];
+   notes.forEach((f, i) => playTone("sawtooth", f, f * 0.94, 0.24, 0.22, i * 0.14));
+  }
+ };
+})();
+
+function syncSoundBtnUI(){
+ const on = SFX.isEnabled();
+ toggleSoundBtn.textContent = on ? "🔊 SFX: ON" : "🔇 SFX: OFF";
+ toggleSoundBtn.classList.toggle("active", on);
+}
+syncSoundBtnUI();
+
+toggleSoundBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ SFX.toggle();
+ syncSoundBtnUI();
+});
+window.addEventListener("touchstart", () => SFX.unlock(), { passive: true, once: true });
+window.addEventListener("mousedown", () => SFX.unlock(), { passive: true, once: true });
+window.addEventListener("keydown", () => SFX.unlock(), { passive: true, once: true });
 
 const isTouchDevice = (
  ("ontouchstart" in window) ||
@@ -1354,6 +1522,8 @@ function startGame(){
  syncTouchControlsVisibility();
  updateLiveCard();
  renderLeaderboard();
+ SFX.unlock();
+ SFX.start();
  lastTime = performance.now();
  animId = requestAnimationFrame(loop);
 }
@@ -1563,6 +1733,7 @@ window.addEventListener("mousemove", e => {
 
 function shoot(){
  bullets.push({x: player.x, y: player.y - 22 * unitScale, v: 9.5});
+ SFX.shoot();
 }
 
 function createEnemy(){
@@ -1592,6 +1763,7 @@ function spawnBoss(){
  bossUI.style.display = "block";
  bossNameEl.textContent = "LEVEL " + level + " BOSS";
  bossFill.style.width = "100%";
+ SFX.bossSpawn();
 }
 
 function explode(x, y, color){
@@ -1618,12 +1790,14 @@ function nextLevel(){
  bossUI.style.display = "none";
  levelMessage = 100;
  updateLiveCard();
+ SFX.levelUp();
  // Save progress globally when player clears a level
  submitGlobalScore(currentPlayerName, score, level, damageDealt);
 }
 
 function update(dt){
  const boosting = Boolean(keys["shift"] || touchState.boostIds.size > 0);
+ if(boosting) SFX.boost();
  let speed = player.speed * (boosting ? 1.7 : 1) * dt;
 
  // Keyboard movement
@@ -1687,11 +1861,13 @@ function update(dt){
   if(e.y > H + 40){
    e.y = -20;
    health -= 5;
+   SFX.playerHit();
   }
   if(Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r){
    explode(player.x, player.y, "#00ffff");
    e.y = -150;
    health -= 10;
+   SFX.playerHit();
   }
  });
 
@@ -1700,6 +1876,7 @@ function update(dt){
   enemies.forEach(e => {
    if(e.y > -100 && Math.hypot(b.x - e.x, b.y - e.y) < e.r + 6){
     explode(e.x, e.y, "#ff4da6");
+    SFX.enemyExplode();
     b.y = -999;
     e.y = -999;
     score += 10;
@@ -1733,6 +1910,7 @@ function update(dt){
     y: boss.y + boss.h * 0.45,
     v: 3 + level * 0.2
    });
+   SFX.bossShoot();
    boss.shootTimer = 0;
   }
 
@@ -1740,6 +1918,7 @@ function update(dt){
    if(Math.abs(b.x - boss.x) < boss.w / 2 &&
       Math.abs(b.y - boss.y) < boss.h / 2){
     explode(b.x, b.y, "#ffb300");
+    SFX.bossHit();
     b.y = -999;
     boss.hp -= 5;
     damageDealt += 5;
@@ -1753,6 +1932,7 @@ function update(dt){
     b.y = H + 100;
     health -= 8;
     explode(player.x, player.y, "#00ffff");
+    SFX.playerHit();
    }
   });
   bossBullets = bossBullets.filter(b => b.y < H + 50);
@@ -1761,6 +1941,7 @@ function update(dt){
 
   if(boss.hp <= 0){
    explode(boss.x, boss.y, "#ff00ff");
+   SFX.bossExplode();
    score += 100;
    statsChanged = true;
    nextLevel();
@@ -1946,6 +2127,7 @@ function loop(now){
 
 function endGame(){
  running = false;
+ SFX.gameOver();
  if(animId !== null){
   cancelAnimationFrame(animId);
   animId = null;
