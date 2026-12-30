@@ -72,12 +72,33 @@ canvas{
  pointer-events:none;
  z-index:32;
 }
+.hud-left{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ pointer-events:auto;
+}
 .hud-right{
  display:flex;
  align-items:center;
  flex-wrap:wrap;
  gap:6px;
  pointer-events:auto;
+}
+#pauseOverlay{
+ position:absolute;
+ inset:0;
+ display:none;
+ align-items:center;
+ justify-content:center;
+ padding:64px 16px 16px 16px;
+ background:rgba(1,4,18,.74);
+ backdrop-filter:blur(4px);
+ text-align:center;
+ z-index:28;
+}
+#pauseOverlay.visible{
+ display:flex;
 }
 #stats{
  pointer-events:none;
@@ -733,9 +754,13 @@ h1{
   <canvas id="game"></canvas>
 
   <div id="ui">
-   <div>🚀 GALAXY BATTLE</div>
+   <div class="hud-left">
+    <button id="pauseBtn" class="hud-btn" type="button" title="Pause / Resume (P)" style="display:none;">⏸ Pause</button>
+    <div>🚀 GALAXY BATTLE</div>
+   </div>
    <div class="hud-right">
     <div id="stats">Score: 0 | HP: 100 | Level: 1 | DMG: 0</div>
+    <button id="toggleMusicBtn" class="hud-btn active" type="button" title="Toggle Background Music">🎵 Music: ON</button>
     <button id="toggleSoundBtn" class="hud-btn active" type="button" title="Toggle Sound Effects">🔊 SFX: ON</button>
     <button id="toggleTouchBtn" class="hud-btn" type="button" title="Toggle On-Screen Controls">🎮 Pad</button>
     <button id="toggleBoardBtn" class="hud-btn" type="button" title="Toggle Leaderboard">🏆 Board</button>
@@ -757,6 +782,31 @@ h1{
     <div class="action-row">
      <button id="btnBoost" class="touch-btn" type="button">BOOST</button>
      <button id="btnFire" class="touch-btn" type="button">FIRE</button>
+    </div>
+   </div>
+  </div>
+
+  <div id="pauseOverlay" aria-hidden="true">
+   <div class="panel">
+    <h1>⏸ PAUSED</h1>
+    <p>Take a breather, Pilot!</p>
+    <div class="summary-grid">
+     <div class="summary-card">
+      <div class="summary-label">Level</div>
+      <div class="summary-val" id="pauseLevel">1</div>
+     </div>
+     <div class="summary-card">
+      <div class="summary-label">Damage</div>
+      <div class="summary-val" id="pauseDamage">0</div>
+     </div>
+     <div class="summary-card">
+      <div class="summary-label">Score</div>
+      <div class="summary-val" id="pauseScore">0</div>
+     </div>
+    </div>
+    <div class="panel-actions">
+     <button class="start-btn" type="button" onclick="togglePause(false)">▶ RESUME</button>
+     <button class="secondary-btn" type="button" onclick="startGame()">🔄 Restart</button>
     </div>
    </div>
   </div>
@@ -847,6 +897,12 @@ const bossFill = document.getElementById("bossFill");
 const bossNameEl = document.getElementById("bossName");
 const statsEl = document.getElementById("stats");
 const touchControls = document.getElementById("touchControls");
+const pauseBtn = document.getElementById("pauseBtn");
+const pauseOverlay = document.getElementById("pauseOverlay");
+const pauseLevelEl = document.getElementById("pauseLevel");
+const pauseDamageEl = document.getElementById("pauseDamage");
+const pauseScoreEl = document.getElementById("pauseScore");
+const toggleMusicBtn = document.getElementById("toggleMusicBtn");
 const toggleSoundBtn = document.getElementById("toggleSoundBtn");
 const toggleTouchBtn = document.getElementById("toggleTouchBtn");
 const toggleBoardBtn = document.getElementById("toggleBoardBtn");
@@ -876,6 +932,7 @@ try{
 }catch(_){}
 const NAME_STORAGE_KEY = "galaxy_battle_player_name_v1";
 const SOUND_STORAGE_KEY = "galaxy_battle_sound_v1";
+const MUSIC_STORAGE_KEY = "galaxy_battle_music_v1";
 const API_URL = "/api/leaderboard";
 const CAN_USE_API = location.protocol === "http:" || location.protocol === "https:";
 
@@ -1024,9 +1081,154 @@ const SFX = (() => {
   gameOver(){
    const notes = [392.0, 329.63, 261.63, 196.0];
    notes.forEach((f, i) => playTone("sawtooth", f, f * 0.94, 0.24, 0.22, i * 0.14));
+  },
+  getAudioContext(){
+   const wasEnabled = enabled;
+   enabled = true;
+   const ac = ensureContext();
+   enabled = wasEnabled;
+   return ac;
+  },
+  getNoiseBuffer(){ return noiseBuffer; }
+ };
+})();
+
+// ========================================================
+// SPACE SYNTHWAVE BACKGROUND MUSIC (WEB AUDIO API)
+// ========================================================
+const BGM = (() => {
+ let musicEnabled = true;
+ try{
+  if(localStorage.getItem(MUSIC_STORAGE_KEY) === "off") musicEnabled = false;
+ }catch(_){}
+
+ let playing = false;
+ let timerId = null;
+ let step = 0;
+
+ // Melodic space-arcade progression: Am -> F -> C -> G (32 sixteenth steps)
+ const bassNotes = [
+  110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, // A2
+  87.31, 87.31, 87.31, 87.31, 87.31, 87.31, 87.31, 87.31, // F2
+  130.81,130.81,130.81,130.81,130.81,130.81,130.81,130.81,// C3
+  98.0,  98.0,  98.0,  98.0,  98.0,  98.0,  98.0,  98.0   // G2
+ ];
+ const arpNotes = [
+  440.0, 523.25, 659.25, 523.25, 440.0, 659.25, 587.33, 523.25,
+  349.23,440.0,  523.25, 440.0,  349.23,523.25, 493.88, 440.0,
+  523.25,659.25, 783.99, 659.25, 523.25,783.99, 659.25, 587.33,
+  392.0, 493.88, 587.33, 493.88, 392.0, 587.33, 493.88, 440.0
+ ];
+
+ function tick(){
+  if(!playing || !musicEnabled || !running || paused || document.visibilityState !== "visible") return;
+  const ac = SFX.getAudioContext();
+  if(!ac) return;
+  if(ac.state !== "running"){
+   timerId = setTimeout(tick, 150);
+   return;
+  }
+
+  const t0 = ac.currentTime;
+  const idx = step % 32;
+
+  // 1. Warm pulsing synth bass (every 2 steps)
+  if(idx % 2 === 0){
+   const osc = ac.createOscillator();
+   const filter = ac.createBiquadFilter();
+   const gain = ac.createGain();
+   osc.type = "sawtooth";
+   osc.frequency.setValueAtTime(bassNotes[idx], t0);
+   filter.type = "lowpass";
+   filter.frequency.setValueAtTime(boss ? 520 : 380, t0);
+   filter.frequency.exponentialRampToValueAtTime(160, t0 + 0.19);
+   gain.gain.setValueAtTime(0.0001, t0);
+   gain.gain.linearRampToValueAtTime(0.075, t0 + 0.015);
+   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.21);
+   osc.connect(filter);
+   filter.connect(gain);
+   gain.connect(ac.destination);
+   osc.start(t0);
+   osc.stop(t0 + 0.23);
+  }
+
+  // 2. Cosmic arpeggio lead
+  const lead = ac.createOscillator();
+  const leadGain = ac.createGain();
+  lead.type = "triangle";
+  lead.frequency.setValueAtTime(arpNotes[idx], t0);
+  leadGain.gain.setValueAtTime(0.0001, t0);
+  leadGain.gain.linearRampToValueAtTime(0.042, t0 + 0.012);
+  leadGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+  lead.connect(leadGain);
+  leadGain.connect(ac.destination);
+  lead.start(t0);
+  lead.stop(t0 + 0.19);
+
+  // 3. Soft sci-fi percussion hi-hat on off-beats
+  const nb = SFX.getNoiseBuffer();
+  if(nb && idx % 2 === 1){
+   const src = ac.createBufferSource();
+   src.buffer = nb;
+   const hp = ac.createBiquadFilter();
+   hp.type = "highpass";
+   hp.frequency.setValueAtTime(6500, t0);
+   const hGain = ac.createGain();
+   hGain.gain.setValueAtTime(0.016, t0);
+   hGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
+   src.connect(hp);
+   hp.connect(hGain);
+   hGain.connect(ac.destination);
+   src.start(t0);
+   src.stop(t0 + 0.055);
+  }
+
+  step = (step + 1) % 32;
+  const intervalMs = boss ? 115 : 135;
+  timerId = setTimeout(tick, intervalMs);
+ }
+
+ return {
+  isEnabled(){ return musicEnabled; },
+  start(){
+   if(!musicEnabled) return;
+   if(timerId) clearTimeout(timerId);
+   playing = true;
+   SFX.getAudioContext();
+   tick();
+  },
+  stop(){
+   playing = false;
+   if(timerId){
+    clearTimeout(timerId);
+    timerId = null;
+   }
+  },
+  toggle(){
+   musicEnabled = !musicEnabled;
+   try{ localStorage.setItem(MUSIC_STORAGE_KEY, musicEnabled ? "on" : "off"); }catch(_){}
+   if(musicEnabled && running && !paused){
+    this.start();
+   } else {
+    this.stop();
+   }
+   return musicEnabled;
   }
  };
 })();
+
+function syncMusicBtnUI(){
+ const on = BGM.isEnabled();
+ toggleMusicBtn.textContent = on ? "🎵 Music: ON" : "🎵 Music: OFF";
+ toggleMusicBtn.classList.toggle("active", on);
+}
+syncMusicBtnUI();
+
+toggleMusicBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ BGM.toggle();
+ syncMusicBtnUI();
+});
 
 function syncSoundBtnUI(){
  const on = SFX.isEnabled();
@@ -1058,7 +1260,7 @@ let showTouchControls = isTouchDevice;
 let boardOpen = !isMobileLayout();
 let W = 0, H = 0, dpr = 1, unitScale = 1;
 let player = null, stars = [], bullets = [], enemies = [], particles = [], boss = null, bossBullets = [];
-let score = 0, health = 100, level = 1, damageDealt = 0, running = false, keys = {}, spawnTimer = 0, killCount = 0;
+let score = 0, health = 100, level = 1, damageDealt = 0, running = false, paused = false, keys = {}, spawnTimer = 0, killCount = 0;
 let shootDelay = 0, levelMessage = 0;
 let animId = null, lastTime = 0;
 let currentPlayerName = loadSavedName();
@@ -1398,8 +1600,49 @@ function updateAutoBtnUI(){
 }
 updateAutoBtnUI();
 
+function syncPauseUI(){
+ pauseBtn.style.display = running ? "inline-block" : "none";
+ pauseBtn.textContent = paused ? "▶ Resume" : "⏸ Pause";
+ pauseBtn.classList.toggle("active", paused);
+ pauseOverlay.classList.toggle("visible", running && paused);
+ pauseOverlay.setAttribute("aria-hidden", String(!(running && paused)));
+ if(running && paused){
+  pauseLevelEl.textContent = level;
+  pauseDamageEl.textContent = damageDealt;
+  pauseScoreEl.textContent = score;
+ }
+}
+
+function togglePause(forceState){
+ if(!running) return;
+ paused = typeof forceState === "boolean" ? forceState : !paused;
+ keys = {};
+ resetTouchInputs();
+ syncPauseUI();
+ syncTouchControlsVisibility();
+ if(paused){
+  BGM.stop();
+ } else {
+  lastTime = performance.now();
+  BGM.start();
+ }
+}
+
+pauseBtn.addEventListener("click", e => {
+ e.stopPropagation();
+ togglePause();
+});
+
+document.addEventListener("visibilitychange", () => {
+ if(document.visibilityState === "hidden"){
+  BGM.stop();
+ } else if(running && !paused && BGM.isEnabled()){
+  BGM.start();
+ }
+});
+
 function syncTouchControlsVisibility(){
- touchControls.classList.toggle("visible", running && showTouchControls);
+ touchControls.classList.toggle("visible", running && !paused && showTouchControls);
  toggleTouchBtn.textContent = showTouchControls ? "🎮 Pad: ON" : "🎮 Pad: OFF";
  toggleTouchBtn.classList.toggle("active", showTouchControls);
 }
@@ -1508,6 +1751,7 @@ function startGame(){
  resetTouchInputs();
  spawnTimer = 0;
  running = true;
+ paused = false;
  shootDelay = 0;
  levelMessage = 0;
  resize();
@@ -1519,11 +1763,13 @@ function startGame(){
  };
  starfield();
  bossUI.style.display = "none";
+ syncPauseUI();
  syncTouchControlsVisibility();
  updateLiveCard();
  renderLeaderboard();
  SFX.unlock();
  SFX.start();
+ BGM.start();
  lastTime = performance.now();
  animId = requestAnimationFrame(loop);
 }
@@ -1535,6 +1781,12 @@ window.addEventListener("keydown", e => {
   if(e.key === "Enter" && !running) startGame();
   return;
  }
+ if((e.key === "p" || e.key === "P" || e.key === "Escape") && running){
+  e.preventDefault();
+  togglePause();
+  return;
+ }
+ if(paused) return;
  keys[e.key.toLowerCase()] = true;
  if([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)){
   e.preventDefault();
@@ -1671,7 +1923,7 @@ btnAuto.addEventListener("click", () => {
 
 // DIRECT CANVAS TOUCH-DRAG
 canvas.addEventListener("touchstart", e => {
- if(!running) return;
+ if(!running || paused) return;
  e.preventDefault();
  if(!showTouchControls){
   showTouchControls = true;
@@ -1686,7 +1938,7 @@ canvas.addEventListener("touchstart", e => {
 }, {passive: false});
 
 canvas.addEventListener("touchmove", e => {
- if(!running || !player) return;
+ if(!running || paused || !player) return;
  e.preventDefault();
  for(const t of e.changedTouches){
   if(t.identifier === touchState.dragId){
@@ -1712,7 +1964,7 @@ canvas.addEventListener("touchcancel", endCanvasDrag, {passive: false});
 
 // OPTIONAL MOUSE DRAG ON COMPUTER
 canvas.addEventListener("mousedown", e => {
- if(!running || e.button !== 0) return;
+ if(!running || paused || e.button !== 0) return;
  touchState.mouseDragging = true;
  touchState.dragLastX = e.clientX;
  touchState.dragLastY = e.clientY;
@@ -1722,7 +1974,7 @@ window.addEventListener("mousemove", e => {
   updateJoystickFromPoint(e.clientX, e.clientY);
   return;
  }
- if(!running || !player || !touchState.mouseDragging) return;
+ if(!running || paused || !player || !touchState.mouseDragging) return;
  const dx = e.clientX - touchState.dragLastX;
  const dy = e.clientY - touchState.dragLastY;
  touchState.dragLastX = e.clientX;
@@ -2110,8 +2362,8 @@ function clampFont(min, max, val){
 
 function loop(now){
  if(!running) return;
- // Pause game simulation while mobile leaderboard drawer covers the screen
- if(isMobileLayout() && boardOpen){
+ // Pause game simulation while paused or while mobile leaderboard drawer covers the screen
+ if(paused || (isMobileLayout() && boardOpen)){
   lastTime = now;
   animId = requestAnimationFrame(loop);
   return;
@@ -2127,12 +2379,15 @@ function loop(now){
 
 function endGame(){
  running = false;
+ paused = false;
+ BGM.stop();
  SFX.gameOver();
  if(animId !== null){
   cancelAnimationFrame(animId);
   animId = null;
  }
  resetTouchInputs();
+ syncPauseUI();
  syncTouchControlsVisibility();
  bossUI.style.display = "none";
  updateLiveCard();
